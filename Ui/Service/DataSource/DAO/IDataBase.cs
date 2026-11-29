@@ -168,10 +168,10 @@ namespace _1RM.Service.DataSource.DAO
         public abstract Result AddServer(IEnumerable<ProtocolBase> protocolBases);
 
         /// <summary>
-        /// update server by id
+        /// update server by id; dataVersion is stored as the table update timestamp and must be > 0
         /// </summary>
-        public abstract Result UpdateServer(ProtocolBase server);
-        public abstract Result UpdateServer(IEnumerable<ProtocolBase> servers);
+        public abstract Result UpdateServer(ProtocolBase server, long dataVersion);
+        public abstract Result UpdateServer(IEnumerable<ProtocolBase> servers, long dataVersion);
 
         public abstract Result DeleteServer(IEnumerable<string> ids);
 

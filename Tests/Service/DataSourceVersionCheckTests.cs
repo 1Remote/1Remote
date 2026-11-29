@@ -61,8 +61,8 @@ namespace Tests.Service
             public override Result TableExists(string tableName) => Unused();
             public override Result AddServer(ref ProtocolBase protocolBase) => Unused();
             public override Result AddServer(IEnumerable<ProtocolBase> protocolBases) => Unused();
-            public override Result UpdateServer(ProtocolBase server) => Unused();
-            public override Result UpdateServer(IEnumerable<ProtocolBase> servers) => Unused();
+            public override Result UpdateServer(ProtocolBase server, long dataVersion) => Unused();
+            public override Result UpdateServer(IEnumerable<ProtocolBase> servers, long dataVersion) => Unused();
             public override Result DeleteServer(IEnumerable<string> ids) => Unused();
             public override Result AddCredential(ref Credential credential) => Unused();
             public override Result UpdateCredential(Credential credential, List<ProtocolBaseWithAddressPortUserPwd>? relatedProtocols = null) => Unused();

@@ -340,13 +340,15 @@ namespace _1RM.Service.DataSource.Model
                     tmp.EncryptToDatabaseLevel();
                     cloneList.Add(tmp);
                 }
-                var ret = GetDataBase().UpdateServer(cloneList);
+                long dataVersion = DateTimeOffset.Now.ToUnixTimeMilliseconds(); // writer's clock; same machine writes and records it; must be > 0
+                var ret = GetDataBase().UpdateServer(cloneList, dataVersion);
                 if (!ret.IsSuccess)
                 {
                     return ret;
                 }
 
                 // update viewmodel
+                bool allFound = true;
                 foreach (var protocolServer in servers)
                 {
                     var old = CachedProtocols.FirstOrDefault(x => x.Id == protocolServer.Id);
@@ -359,11 +361,18 @@ namespace _1RM.Service.DataSource.Model
                     }
                     else
                     {
-                        MarkDirty(TableServer.TABLE_NAME);
+                        allFound = false;
                         break;
                     }
                 }
-                RecordSeenVersion(TableServer.TABLE_NAME, DateTimeOffset.Now.ToUnixTimeMilliseconds()); // temp: same value the db stores now; exact threading lands in the next commit
+                if (allFound)
+                {
+                    RecordSeenVersion(TableServer.TABLE_NAME, dataVersion); // exactly what we wrote
+                }
+                else
+                {
+                    MarkDirty(TableServer.TABLE_NAME); // cache is missing a server: force one full reload next check
+                }
                 SetStatus(true);
                 return ret;
             }

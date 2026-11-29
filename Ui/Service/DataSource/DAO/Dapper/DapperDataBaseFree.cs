@@ -64,24 +64,24 @@ namespace _1RM.Service.DataSource.DAO.Dapper
         }
 
         /// <inheritdoc />
-        public override Result UpdateServer(ProtocolBase server)
+        public override Result UpdateServer(ProtocolBase server, long dataVersion)
         {
             lock (this)
             {
                 OpenConnection();
-                var ret = base.UpdateServer(server);
+                var ret = base.UpdateServer(server, dataVersion);
                 CloseConnection();
                 return ret;
             }
         }
 
         /// <inheritdoc />
-        public override Result UpdateServer(IEnumerable<ProtocolBase> servers)
+        public override Result UpdateServer(IEnumerable<ProtocolBase> servers, long dataVersion)
         {
             lock (this)
             {
                 OpenConnection();
-                var ret = base.UpdateServer(servers);
+                var ret = base.UpdateServer(servers, dataVersion);
                 CloseConnection();
                 return ret;
             }
