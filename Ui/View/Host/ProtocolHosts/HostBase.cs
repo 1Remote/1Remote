@@ -230,6 +230,13 @@ namespace _1RM.View.Host.ProtocolHosts
         {
         }
 
+        /// <summary>
+        /// called when the tab that hosts this session becomes the selected one
+        /// </summary>
+        public virtual void OnTabSelected()
+        {
+        }
+
         public abstract void Conn();
 
         public abstract void ReConn();

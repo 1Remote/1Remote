@@ -131,6 +131,8 @@ namespace _1RM.View.Host.ProtocolHosts
                     int h = 0;
                     if (ParentWindow is TabWindowView tab)
                     {
+                        // force one layout pass so the tab content size is real before the rdp host reads it
+                        tab.UpdateLayout();
                         var size = tab.GetTabContentSize(ColorAndBrushHelper.ColorIsTransparent(this._rdpSettings.ColorHex) == true);
                         w = (int)size.Width;
                         h = (int)size.Height;
@@ -331,9 +333,6 @@ namespace _1RM.View.Host.ProtocolHosts
             SimpleLogHelper.Debug("RDP Host:  RdpOnOnConnected");
             this.ParentWindow?.FlashIfNotActive();
 
-            _lastLoginTime = DateTime.Now;
-            _loginResizeTimer.Start();
-
             _flagHasConnected = true;
             _flagHasEverConnected = true;
             _retryCount = 0;
@@ -361,6 +360,11 @@ namespace _1RM.View.Host.ProtocolHosts
             GridLoading.Visibility = Visibility.Collapsed;
             GridMessageBox.Visibility = Visibility.Collapsed;
             ParentWindowResize_StartWatch();
+            // the session display may only be touched after the login is done, touching it earlier breaks the negotiation
+            _lastLoginTime = DateTime.Now;
+            _loginResizeTimer.Interval = 800;
+            _loginResizeTimer.Start();
+            ReSizeRdpToControlSize();
             //_resizeEndTimer?.Start();
             //Task.Factory.StartNew(() =>
             //{

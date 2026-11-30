@@ -374,6 +374,8 @@ namespace _1RM.View.Host
             {
                 this.Icon = IoC.Get<ConfigurationService>().General.ShowSessionIconInSessionWindow ?
                     Vm.SelectedItem.Content.ProtocolServer.IconImg : null;
+                // the freshly selected session may have missed a resize while it was hidden
+                Vm.SelectedItem.Content.OnTabSelected();
             }
         }
 

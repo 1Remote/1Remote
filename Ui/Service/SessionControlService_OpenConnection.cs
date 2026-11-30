@@ -172,6 +172,8 @@ namespace _1RM.Service
                     if (tab == null) return;
                     if (tab.IsClosing) return;
                     tab.Show();
+                    // force one layout pass so the tab content size is real before the rdp host reads it
+                    tab.UpdateLayout();
                     tab.ShowInTaskbar = true;
 
                     var host = runner.GetHost(protocol, tab);
