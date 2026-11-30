@@ -37,6 +37,18 @@ namespace _1RM.View.Host.ProtocolHosts
             return canSwitchAddress ? ReconnectDecision.ProbeThenClose : ReconnectDecision.Close;
         }
 
+        // a size that was already sent to the session must never be sent again, whatever the control rounds it to
+        private static bool DiffersFromLastSent(uint lastSentW, uint lastSentH, uint lastSentScale, uint w, uint h, uint scale)
+        {
+            return lastSentW != w || lastSentH != h || lastSentScale != scale;
+        }
+
+        // the winforms host keeps ActualWidth 0 until its first wpf arrange, so any tiny value means the control has no real layout yet
+        private static bool ShouldSkipResizeForUnarrangedControl(double hostActualWidth, double hostActualHeight)
+        {
+            return hostActualWidth < 50 || hostActualHeight < 50;
+        }
+
         private static bool HasSwitchableAddress(RDP settings)
         {
             // the address changes only if auto switching is on and an alternate has a host or port
