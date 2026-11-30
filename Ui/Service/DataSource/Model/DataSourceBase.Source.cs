@@ -137,7 +137,7 @@ namespace _1RM.Service.DataSource.Model
                 }
                 if (versionAtRead.IsSuccess)
                 {
-                    RecordSeenVersion(TableServer.TABLE_NAME, versionAtRead.Result); // never a later value, see the design doc
+                    RecordSeenVersion(TableServer.TABLE_NAME, versionAtRead.Result); // record the version queried BEFORE reading rows; a later value could hide a concurrent write
                 }
                 SetStatus(true);
                 protocols = result.Items;
@@ -530,7 +530,7 @@ namespace _1RM.Service.DataSource.Model
                 {
                     if (versionAtRead.IsSuccess)
                     {
-                        RecordSeenVersion(TableCredential.TABLE_NAME, versionAtRead.Result); // never a later value, see the design doc
+                        RecordSeenVersion(TableCredential.TABLE_NAME, versionAtRead.Result); // record the version queried BEFORE reading rows; a later value could hide a concurrent write
                     }
                     foreach (var credential in result.Items)
                     {

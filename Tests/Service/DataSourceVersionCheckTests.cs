@@ -153,7 +153,7 @@ namespace Tests.Service
         }
 
         // note: the "version query fails -> NeedRead true" fallback cannot be unit-tested:
-        // SetStatus(false) on a lost connection pulls translated text via IoC, and a unit
+        // the OK->lost Status transition calls IoC.TryGet<ConfigurationService>, and a unit
         // test has no container; the fallback code path is unchanged from the old logic.
 
         [Fact]

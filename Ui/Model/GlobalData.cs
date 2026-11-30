@@ -187,7 +187,7 @@ namespace _1RM.Model
                 {
                     if (needReload)
                     {
-                        ReloadAll(); // UpdateServers & needReload
+                        ReloadAll(true); // UpdateServers & needReload: the seen version recorded by the edit would hide the external change the pre-check caught
                     }
                     else
                     {
