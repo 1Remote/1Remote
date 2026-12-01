@@ -140,8 +140,6 @@ namespace _1RM.View.Host.ProtocolHosts
             _loginResizeTimer = new Timer(300) { Enabled = false, AutoReset = false };
             _loginResizeTimer.Elapsed += (sender, args) =>
             {
-                _loginResizeTimer.Stop();
-                _loginResizeTimer.Interval = 300;
                 try
                 {
                     var aligned = true;
@@ -170,8 +168,11 @@ namespace _1RM.View.Host.ProtocolHosts
                 }
                 finally
                 {
+                    // no Stop() and no Interval change at tick entry: with AutoReset=false the framework
+                    // already disabled itself, and setting Interval here would reschedule the dead callback
                     if (DateTime.Now < _lastLoginTime.AddMinutes(1))
                     {
+                        _loginResizeTimer.Interval = 300;
                         _loginResizeTimer.Start();
                     }
                     else
