@@ -49,6 +49,35 @@ namespace _1RM.View.Host.ProtocolHosts
             return hostActualWidth < 50 || hostActualHeight < 50;
         }
 
+        // the session may report the applied size with a pixel of rounding, a wider gap means some other change
+        private static bool MatchesPendingConfirmation(uint pendingW, uint pendingH, int eventWidth, int eventHeight)
+        {
+            return Math.Abs(eventWidth - (int)pendingW) <= 1 && Math.Abs(eventHeight - (int)pendingH) <= 1;
+        }
+
+        private enum LoginTickAction
+        {
+            Force,
+            Nudge,
+            Wait,
+            Aligned,
+            Resize,
+        }
+
+        // every login-watch tick decision in one place: a size difference wins over everything,
+        // a session confirmation stops all resends (the session flickers on every applied change),
+        // unconfirmed nudge at most once per second
+        private static string DecideLoginTick(uint lastSentW, uint lastSentH, bool pendingConfirmed, uint nw, uint nh, int forceTicksLeft, double msSinceLastSend)
+        {
+            if (lastSentW != nw || lastSentH != nh)
+                return nameof(LoginTickAction.Resize);
+            if (pendingConfirmed)
+                return nameof(LoginTickAction.Aligned);
+            if (forceTicksLeft > 0)
+                return nameof(LoginTickAction.Force);
+            return msSinceLastSend >= 1000 ? nameof(LoginTickAction.Nudge) : nameof(LoginTickAction.Wait);
+        }
+
         private static bool HasSwitchableAddress(RDP settings)
         {
             // the address changes only if auto switching is on and an alternate has a host or port
@@ -309,6 +338,23 @@ namespace _1RM.View.Host.ProtocolHosts
         {
             _controlAutoReconnectInProgress = false;
             SimpleLogHelper.Debug("RDP Host: the control reconnected by itself");
+        }
+
+        private void OnRdpClientRemoteDesktopSizeChange(object sender, IMsTscAxEvents_OnRemoteDesktopSizeChangeEvent e)
+        {
+            // fires when the session actually applied a display change, or when the size changed inside the session
+            SimpleLogHelper.Debug($"RDP Host: OnRemoteDesktopSizeChange {e.width}x{e.height}");
+            if (MatchesPendingConfirmation(_pendingConfirmW, _pendingConfirmH, e.width, e.height))
+            {
+                _pendingDisplayChangeConfirmed = true;
+                return;
+            }
+            // a change made inside the session: adopt it as the applied state so later comparisons stay sane
+            _pendingConfirmW = (uint)e.width;
+            _pendingConfirmH = (uint)e.height;
+            _lastSentW = (uint)e.width;
+            _lastSentH = (uint)e.height;
+            _pendingDisplayChangeConfirmed = true;
         }
 
         private void CloseSessionAfterUserCancelled()

@@ -153,16 +153,30 @@ namespace _1RM.View.Host.ProtocolHosts
                         }
                         var nw = (uint)(_rdpClient?.Width ?? 0);
                         var nh = (uint)(_rdpClient?.Height ?? 0);
-                        if (_forcedResendAfterLogin > 0)
+                        var msSinceSend = (DateTime.Now - _lastSentTime).TotalMilliseconds;
+                        switch (DecideLoginTick(_lastSentW, _lastSentH, _pendingDisplayChangeConfirmed, nw, nh, _forcedResendAfterLogin, msSinceSend))
                         {
-                            // the session can silently drop a display change right after login, so force
-                            // a resend on the first ticks even when the size was already sent
-                            _forcedResendAfterLogin--;
-                            SetRdpResolution(nw, nh, true);
-                            return;
+                            case nameof(LoginTickAction.Force):
+                                // the session can silently drop a display change right after login, resend unconditionally
+                                _forcedResendAfterLogin--;
+                                SetRdpResolution(nw, nh, true);
+                                aligned = false;
+                                break;
+                            case nameof(LoginTickAction.Nudge):
+                                // sent but the session has not applied it yet: nudge it again once per second
+                                SetRdpResolution(nw, nh, true);
+                                aligned = false;
+                                break;
+                            case nameof(LoginTickAction.Wait):
+                                aligned = false;
+                                break;
+                            case nameof(LoginTickAction.Aligned):
+                                aligned = true;
+                                break;
+                            default:
+                                aligned = false;
+                                break;
                         }
-                        // a scale-only change has no real path here, SetRdpResolution covers it when the size changes
-                        aligned = !(_lastSentW != nw || _lastSentH != nh);
                     });
                     if (aligned == false)
                     {
@@ -356,6 +370,8 @@ namespace _1RM.View.Host.ProtocolHosts
                 };
                 _rdpClient.OnConnected += OnRdpClientConnected;
                 _rdpClient.OnLoginComplete += OnRdpClientLoginComplete;
+                // the only signal that the session really applied a display change, a clean call does not imply it
+                _rdpClient.OnRemoteDesktopSizeChange += OnRdpClientRemoteDesktopSizeChange;
                 // the control reconnects by itself and shows its own screen
                 // reason 1 afterwards means the user cancelled that screen
                 _rdpClient.OnAutoReconnecting += OnRdpClientAutoReconnecting;
@@ -814,6 +830,10 @@ namespace _1RM.View.Host.ProtocolHosts
                 _lastSentW = 0;
                 _lastSentH = 0;
                 _lastSentScale = 0;
+                _pendingConfirmW = 0;
+                _pendingConfirmH = 0;
+                _pendingDisplayChangeConfirmed = true;
+                _lastSentTime = DateTime.MinValue;
                 RdpClientDispose();
                 CreateRdpClient();
                 RdpInitServerInfo();
@@ -1088,6 +1108,10 @@ namespace _1RM.View.Host.ProtocolHosts
         private uint _lastSentH = 0;
         private uint _lastSentScale = 0;
         private int _forcedResendAfterLogin = 0;
+        private uint _pendingConfirmW = 0;
+        private uint _pendingConfirmH = 0;
+        private volatile bool _pendingDisplayChangeConfirmed = true;
+        private DateTime _lastSentTime = DateTime.MinValue;
         /// <summary>
         /// if focus == false, then set size only if the request differs from what was already sent
         /// </summary>
@@ -1118,6 +1142,10 @@ namespace _1RM.View.Host.ProtocolHosts
                         _lastSentW = w;
                         _lastSentH = h;
                         _lastSentScale = newScaleFactor;
+                        _pendingConfirmW = w;
+                        _pendingConfirmH = h;
+                        _pendingDisplayChangeConfirmed = false;
+                        _lastSentTime = DateTime.Now;
                     }
                     catch (COMException)
                     {

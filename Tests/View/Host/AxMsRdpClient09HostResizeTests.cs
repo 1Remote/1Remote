@@ -24,6 +24,18 @@ namespace Tests.View.Host
             return (bool)method.Invoke(null, new object[] { hostActualWidth, hostActualHeight });
         }
 
+        private static string DecideLoginTick(uint lastSentW, uint lastSentH, bool pendingConfirmed, uint nw, uint nh, int forceTicksLeft, double msSinceLastSend)
+        {
+            var method = GetPrivateStaticMethod("DecideLoginTick");
+            return (string)method.Invoke(null, new object[] { lastSentW, lastSentH, pendingConfirmed, nw, nh, forceTicksLeft, msSinceLastSend });
+        }
+
+        private static bool MatchesPendingConfirmation(uint pendingW, uint pendingH, int eventWidth, int eventHeight)
+        {
+            var method = GetPrivateStaticMethod("MatchesPendingConfirmation");
+            return (bool)method.Invoke(null, new object[] { pendingW, pendingH, eventWidth, eventHeight });
+        }
+
         private static MethodInfo GetPrivateStaticMethod(string name)
         {
             var type = typeof(AxMsRdpClient09Host);
@@ -81,6 +93,76 @@ namespace Tests.View.Host
         {
             Assert.False(ShouldSkipResizeForUnarrangedControl(50, 300));
             Assert.False(ShouldSkipResizeForUnarrangedControl(1200, 800));
+        }
+
+        [Fact]
+        public void MatchesPendingConfirmation_IsTrue_WhenTheEventReportsExactlyThePendingSize()
+        {
+            Assert.True(MatchesPendingConfirmation(1300, 744, 1300, 744));
+        }
+
+        [Fact]
+        public void MatchesPendingConfirmation_IsTrue_WithinOnePixelRounding()
+        {
+            Assert.True(MatchesPendingConfirmation(1300, 744, 1301, 745));
+        }
+
+        [Fact]
+        public void MatchesPendingConfirmation_IsFalse_WhenTheEventReportsAnotherSize()
+        {
+            Assert.False(MatchesPendingConfirmation(1300, 744, 1920, 1002));
+        }
+
+        [Fact]
+        public void MatchesPendingConfirmation_IsFalse_WhenTheDifferenceExceedsOnePixel()
+        {
+            Assert.False(MatchesPendingConfirmation(1300, 744, 1302, 744));
+        }
+
+        [Fact]
+        public void DecideLoginTick_ForcesAResend_WhileForceTicksRemain_EvenIfTheSizeWasAlreadySent()
+        {
+            Assert.Equal("Force", DecideLoginTick(1920, 1002, false, 1920, 1002, 20, 800));
+        }
+
+        [Fact]
+        public void DecideLoginTick_StopsForcing_OnceTheSessionConfirmed_TheAppliedSize()
+        {
+            Assert.Equal("Aligned", DecideLoginTick(796, 566, true, 796, 566, 15, 300));
+        }
+
+        [Fact]
+        public void DecideLoginTick_StopsForcing_WhenNoForceTicksRemain()
+        {
+            Assert.Equal("Nudge", DecideLoginTick(1920, 1002, false, 1920, 1002, 0, 1500));
+            Assert.Equal("Wait", DecideLoginTick(1920, 1002, false, 1920, 1002, 0, 500));
+        }
+
+        [Fact]
+        public void DecideLoginTick_Nudges_Again_OnlyAfterOneSecondSinceTheLastSend()
+        {
+            Assert.Equal("Nudge", DecideLoginTick(1300, 744, false, 1300, 744, 0, 1000));
+            Assert.Equal("Wait", DecideLoginTick(1300, 744, false, 1300, 744, 0, 999));
+        }
+
+        [Fact]
+        public void DecideLoginTick_IsAligned_OnlyWhenTheSizeMatchesAndTheSessionConfirmedIt()
+        {
+            Assert.Equal("Aligned", DecideLoginTick(1920, 1002, true, 1920, 1002, 0, 500));
+        }
+
+        [Fact]
+        public void DecideLoginTick_IsNeverAligned_WhenTheSessionHasNotConfirmed_AMatchingSize()
+        {
+            Assert.Equal("Nudge", DecideLoginTick(1920, 1002, false, 1920, 1002, 0, 2000));
+            Assert.Equal("Wait", DecideLoginTick(1920, 1002, false, 1920, 1002, 0, 100));
+        }
+
+        [Fact]
+        public void DecideLoginTick_WantsResize_WhenTheControlSizeDiffersFromTheSentSize()
+        {
+            Assert.Equal("Resize", DecideLoginTick(796, 566, true, 1920, 1002, 0, 100));
+            Assert.Equal("Resize", DecideLoginTick(796, 566, false, 1920, 1002, 10, 100));
         }
     }
 }
