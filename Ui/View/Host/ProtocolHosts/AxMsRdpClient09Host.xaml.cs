@@ -153,6 +153,14 @@ namespace _1RM.View.Host.ProtocolHosts
                         }
                         var nw = (uint)(_rdpClient?.Width ?? 0);
                         var nh = (uint)(_rdpClient?.Height ?? 0);
+                        if (_forcedResendAfterLogin > 0)
+                        {
+                            // the session can silently drop a display change right after login, so force
+                            // a resend on the first ticks even when the size was already sent
+                            _forcedResendAfterLogin--;
+                            SetRdpResolution(nw, nh, true);
+                            return;
+                        }
                         // a scale-only change has no real path here, SetRdpResolution covers it when the size changes
                         aligned = !(_lastSentW != nw || _lastSentH != nh);
                     });
@@ -1079,6 +1087,7 @@ namespace _1RM.View.Host.ProtocolHosts
         private uint _lastSentW = 0;
         private uint _lastSentH = 0;
         private uint _lastSentScale = 0;
+        private int _forcedResendAfterLogin = 0;
         /// <summary>
         /// if focus == false, then set size only if the request differs from what was already sent
         /// </summary>

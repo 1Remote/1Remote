@@ -362,6 +362,8 @@ namespace _1RM.View.Host.ProtocolHosts
             ParentWindowResize_StartWatch();
             // the session display may only be touched after the login is done, touching it earlier breaks the negotiation
             _lastLoginTime = DateTime.Now;
+            // ~7s of forced resends covers slow sessions that silently drop the first display change
+            _forcedResendAfterLogin = 20;
             _loginResizeTimer.Interval = 800;
             _loginResizeTimer.Start();
             ReSizeRdpToControlSize();
