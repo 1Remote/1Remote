@@ -55,6 +55,7 @@ namespace _1RM.View.Host.ProtocolHosts
             return Math.Abs(eventWidth - (int)pendingW) <= 1 && Math.Abs(eventHeight - (int)pendingH) <= 1;
         }
 
+        // what one login-watch tick should do, decided by DecideLoginTick
         private enum LoginTickAction
         {
             Force,
@@ -62,13 +63,16 @@ namespace _1RM.View.Host.ProtocolHosts
             Wait,
             Aligned,
             Resize,
+            ClampStop,
         }
 
-        // every login-watch tick decision in one place: a size difference wins over everything,
-        // a session confirmation stops all resends (the session flickers on every applied change),
-        // unconfirmed nudge at most once per second
-        private static string DecideLoginTick(uint lastSentW, uint lastSentH, bool pendingConfirmed, uint nw, uint nh, int forceTicksLeft, double msSinceLastSend)
+        // every login-watch tick decision in one place: the clamp brake wins over everything,
+        // a size difference comes next, a session confirmation stops all resends (the session
+        // flickers on every applied change), unconfirmed nudge at most once per second
+        private static string DecideLoginTick(uint lastSentW, uint lastSentH, bool pendingConfirmed, uint nw, uint nh, int forceTicksLeft, double msSinceLastSend, int pingPongCount)
         {
+            if (pingPongCount >= 5)
+                return nameof(LoginTickAction.ClampStop);
             if (lastSentW != nw || lastSentH != nh)
                 return nameof(LoginTickAction.Resize);
             if (pendingConfirmed)
@@ -76,6 +80,23 @@ namespace _1RM.View.Host.ProtocolHosts
             if (forceTicksLeft > 0)
                 return nameof(LoginTickAction.Force);
             return msSinceLastSend >= 1000 ? nameof(LoginTickAction.Nudge) : nameof(LoginTickAction.Wait);
+        }
+
+        // the #537 scrollbar workaround trims a couple of pixels off the session height on 150%/175%,
+        // every runtime send must keep the same trim or the scrollbars come back; width is never touched
+        private static uint ApplyScaleCompensation(uint width, uint height, uint scalePercent, bool transparentColor)
+        {
+            int c = ((int)scalePercent % 100) switch { 50 => 1, 75 => 2, _ => 0 };
+            if (!transparentColor) c *= 2;
+            if (c > 0 && c < width && c < height) height -= (uint)c;
+            return height;
+        }
+
+        // a fullscreen session talks in raw screen pixels, the window trim does not apply there
+        private static uint ExpectedSessionHeight(bool isFullScreen, uint controlWidth, uint controlHeight, uint scalePercent, bool transparentColor)
+        {
+            if (isFullScreen) return controlHeight;
+            return ApplyScaleCompensation(controlWidth, controlHeight, scalePercent, transparentColor);
         }
 
         private static bool HasSwitchableAddress(RDP settings)
@@ -340,16 +361,27 @@ namespace _1RM.View.Host.ProtocolHosts
             SimpleLogHelper.Debug("RDP Host: the control reconnected by itself");
         }
 
+        // confirmation gate for the login watch: a matching event confirms the pending send,
+        // a non-matching one is adopted as the new state and feeds the clamp counter
         private void OnRdpClientRemoteDesktopSizeChange(object sender, IMsTscAxEvents_OnRemoteDesktopSizeChangeEvent e)
         {
             // fires when the session actually applied a display change, or when the size changed inside the session
             SimpleLogHelper.Debug($"RDP Host: OnRemoteDesktopSizeChange {e.width}x{e.height}");
             if (MatchesPendingConfirmation(_pendingConfirmW, _pendingConfirmH, e.width, e.height))
             {
+                _pingPongCount = 0;
                 _pendingDisplayChangeConfirmed = true;
                 return;
             }
-            // a change made inside the session: adopt it as the applied state so later comparisons stay sane
+            // a clamp or a change made inside the session: adopt it as the applied state so later comparisons stay sane
+            if (_lastAppliedW == (uint)e.width && _lastAppliedH == (uint)e.height)
+                _pingPongCount++;
+            else
+            {
+                _lastAppliedW = (uint)e.width;
+                _lastAppliedH = (uint)e.height;
+                _pingPongCount = 1;
+            }
             _pendingConfirmW = (uint)e.width;
             _pendingConfirmH = (uint)e.height;
             _lastSentW = (uint)e.width;

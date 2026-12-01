@@ -24,10 +24,22 @@ namespace Tests.View.Host
             return (bool)method.Invoke(null, new object[] { hostActualWidth, hostActualHeight });
         }
 
-        private static string DecideLoginTick(uint lastSentW, uint lastSentH, bool pendingConfirmed, uint nw, uint nh, int forceTicksLeft, double msSinceLastSend)
+        private static string DecideLoginTick(uint lastSentW, uint lastSentH, bool pendingConfirmed, uint nw, uint nh, int forceTicksLeft, double msSinceLastSend, int pingPongCount)
         {
             var method = GetPrivateStaticMethod("DecideLoginTick");
-            return (string)method.Invoke(null, new object[] { lastSentW, lastSentH, pendingConfirmed, nw, nh, forceTicksLeft, msSinceLastSend });
+            return (string)method.Invoke(null, new object[] { lastSentW, lastSentH, pendingConfirmed, nw, nh, forceTicksLeft, msSinceLastSend, pingPongCount });
+        }
+
+        private static uint ApplyScaleCompensation(uint width, uint height, uint scalePercent, bool transparentColor)
+        {
+            var method = GetPrivateStaticMethod("ApplyScaleCompensation");
+            return (uint)method.Invoke(null, new object[] { width, height, scalePercent, transparentColor });
+        }
+
+        private static uint ExpectedSessionHeight(bool isFullScreen, uint controlWidth, uint controlHeight, uint scalePercent, bool transparentColor)
+        {
+            var method = GetPrivateStaticMethod("ExpectedSessionHeight");
+            return (uint)method.Invoke(null, new object[] { isFullScreen, controlWidth, controlHeight, scalePercent, transparentColor });
         }
 
         private static bool MatchesPendingConfirmation(uint pendingW, uint pendingH, int eventWidth, int eventHeight)
@@ -120,49 +132,118 @@ namespace Tests.View.Host
         }
 
         [Fact]
+        public void ApplyScaleCompensation_Trims2_On150Percent_WithAnOpaqueColor()
+        {
+            Assert.Equal(898u, ApplyScaleCompensation(1000, 900, 150, false));
+        }
+
+        [Fact]
+        public void ApplyScaleCompensation_Trims1_On150Percent_WithATransparentColor()
+        {
+            Assert.Equal(899u, ApplyScaleCompensation(1000, 900, 150, true));
+        }
+
+        [Fact]
+        public void ApplyScaleCompensation_Trims4_On175Percent_WithAnOpaqueColor()
+        {
+            Assert.Equal(896u, ApplyScaleCompensation(1000, 900, 175, false));
+        }
+
+        [Fact]
+        public void ApplyScaleCompensation_Trims2_On175Percent_WithATransparentColor()
+        {
+            Assert.Equal(898u, ApplyScaleCompensation(1000, 900, 175, true));
+        }
+
+        [Fact]
+        public void ApplyScaleCompensation_TrimsNothing_On125And200And100Percent()
+        {
+            Assert.Equal(900u, ApplyScaleCompensation(1000, 900, 125, false));
+            Assert.Equal(900u, ApplyScaleCompensation(1000, 900, 200, false));
+            Assert.Equal(900u, ApplyScaleCompensation(1000, 900, 100, false));
+        }
+
+        [Fact]
+        public void ApplyScaleCompensation_TrimsNothing_WhenTheCompensationIsNotSmallerThanTheHeight()
+        {
+            Assert.Equal(2u, ApplyScaleCompensation(100, 2, 150, false));
+        }
+
+        [Fact]
+        public void ExpectedSessionHeight_ReturnsTheRawHeight_WhenTheSessionIsFullScreen()
+        {
+            Assert.Equal(1080u, ExpectedSessionHeight(true, 1920, 1080, 150, false));
+        }
+
+        [Fact]
+        public void ExpectedSessionHeight_AppliesTheCompensation_WhenTheSessionIsWindowed()
+        {
+            Assert.Equal(1078u, ExpectedSessionHeight(false, 1920, 1080, 150, false));
+            Assert.Equal(1080u, ExpectedSessionHeight(false, 1920, 1080, 100, false));
+        }
+
+        [Fact]
         public void DecideLoginTick_ForcesAResend_WhileForceTicksRemain_EvenIfTheSizeWasAlreadySent()
         {
-            Assert.Equal("Force", DecideLoginTick(1920, 1002, false, 1920, 1002, 20, 800));
+            Assert.Equal("Force", DecideLoginTick(1920, 1002, false, 1920, 1002, 20, 800, 0));
         }
 
         [Fact]
         public void DecideLoginTick_StopsForcing_OnceTheSessionConfirmed_TheAppliedSize()
         {
-            Assert.Equal("Aligned", DecideLoginTick(796, 566, true, 796, 566, 15, 300));
+            Assert.Equal("Aligned", DecideLoginTick(796, 566, true, 796, 566, 15, 300, 0));
         }
 
         [Fact]
         public void DecideLoginTick_StopsForcing_WhenNoForceTicksRemain()
         {
-            Assert.Equal("Nudge", DecideLoginTick(1920, 1002, false, 1920, 1002, 0, 1500));
-            Assert.Equal("Wait", DecideLoginTick(1920, 1002, false, 1920, 1002, 0, 500));
+            Assert.Equal("Nudge", DecideLoginTick(1920, 1002, false, 1920, 1002, 0, 1500, 0));
+            Assert.Equal("Wait", DecideLoginTick(1920, 1002, false, 1920, 1002, 0, 500, 0));
         }
 
         [Fact]
         public void DecideLoginTick_Nudges_Again_OnlyAfterOneSecondSinceTheLastSend()
         {
-            Assert.Equal("Nudge", DecideLoginTick(1300, 744, false, 1300, 744, 0, 1000));
-            Assert.Equal("Wait", DecideLoginTick(1300, 744, false, 1300, 744, 0, 999));
+            Assert.Equal("Nudge", DecideLoginTick(1300, 744, false, 1300, 744, 0, 1000, 0));
+            Assert.Equal("Wait", DecideLoginTick(1300, 744, false, 1300, 744, 0, 999, 0));
         }
 
         [Fact]
         public void DecideLoginTick_IsAligned_OnlyWhenTheSizeMatchesAndTheSessionConfirmedIt()
         {
-            Assert.Equal("Aligned", DecideLoginTick(1920, 1002, true, 1920, 1002, 0, 500));
+            Assert.Equal("Aligned", DecideLoginTick(1920, 1002, true, 1920, 1002, 0, 500, 0));
         }
 
         [Fact]
         public void DecideLoginTick_IsNeverAligned_WhenTheSessionHasNotConfirmed_AMatchingSize()
         {
-            Assert.Equal("Nudge", DecideLoginTick(1920, 1002, false, 1920, 1002, 0, 2000));
-            Assert.Equal("Wait", DecideLoginTick(1920, 1002, false, 1920, 1002, 0, 100));
+            Assert.Equal("Nudge", DecideLoginTick(1920, 1002, false, 1920, 1002, 0, 2000, 0));
+            Assert.Equal("Wait", DecideLoginTick(1920, 1002, false, 1920, 1002, 0, 100, 0));
         }
 
         [Fact]
         public void DecideLoginTick_WantsResize_WhenTheControlSizeDiffersFromTheSentSize()
         {
-            Assert.Equal("Resize", DecideLoginTick(796, 566, true, 1920, 1002, 0, 100));
-            Assert.Equal("Resize", DecideLoginTick(796, 566, false, 1920, 1002, 10, 100));
+            Assert.Equal("Resize", DecideLoginTick(796, 566, true, 1920, 1002, 0, 100, 0));
+            Assert.Equal("Resize", DecideLoginTick(796, 566, false, 1920, 1002, 10, 100, 0));
+        }
+
+        [Fact]
+        public void DecideLoginTick_Clamps_WhenTheSessionKeepsReportingTheSameUnmatchedSize()
+        {
+            Assert.Equal("ClampStop", DecideLoginTick(1050, 1078, true, 1920, 1078, 0, 100, 5));
+        }
+
+        [Fact]
+        public void DecideLoginTick_ClampWinsOverForceAndResize_WhenTheCountHitsTheLimit()
+        {
+            Assert.Equal("ClampStop", DecideLoginTick(1050, 1078, false, 1920, 1078, 20, 100, 5));
+        }
+
+        [Fact]
+        public void DecideLoginTick_DoesNotClamp_BelowTheCountLimit()
+        {
+            Assert.Equal("Resize", DecideLoginTick(1050, 1078, true, 1920, 1078, 0, 100, 4));
         }
     }
 }

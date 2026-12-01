@@ -153,22 +153,29 @@ namespace _1RM.View.Host.ProtocolHosts
                         }
                         var nw = (uint)(_rdpClient?.Width ?? 0);
                         var nh = (uint)(_rdpClient?.Height ?? 0);
+                        // a fullscreen session talks in raw screen pixels, the window trim does not apply there
+                        var expectedH = ExpectedSessionHeight(_rdpClient?.FullScreen == true, nw, nh, _primaryScaleFactor, ColorAndBrushHelper.ColorIsTransparent(_rdpSettings.ColorHex));
                         var msSinceSend = (DateTime.Now - _lastSentTime).TotalMilliseconds;
-                        switch (DecideLoginTick(_lastSentW, _lastSentH, _pendingDisplayChangeConfirmed, nw, nh, _forcedResendAfterLogin, msSinceSend))
+                        switch (DecideLoginTick(_lastSentW, _lastSentH, _pendingDisplayChangeConfirmed, nw, expectedH, _forcedResendAfterLogin, msSinceSend, _pingPongCount))
                         {
                             case nameof(LoginTickAction.Force):
                                 // the session can silently drop a display change right after login, resend unconditionally
                                 _forcedResendAfterLogin--;
-                                SetRdpResolution(nw, nh, true);
+                                SetRdpResolution(nw, expectedH, true, compensate: true);
                                 aligned = false;
                                 break;
                             case nameof(LoginTickAction.Nudge):
                                 // sent but the session has not applied it yet: nudge it again once per second
-                                SetRdpResolution(nw, nh, true);
+                                SetRdpResolution(nw, expectedH, true, compensate: true);
                                 aligned = false;
                                 break;
                             case nameof(LoginTickAction.Wait):
                                 aligned = false;
+                                break;
+                            case nameof(LoginTickAction.ClampStop):
+                                // the session keeps clamping our request, adopt its size and stop the login watch
+                                SimpleLogHelper.DebugWarning(@"RDP Host: the session clamps the display change, stop the login watch");
+                                aligned = true;
                                 break;
                             case nameof(LoginTickAction.Aligned):
                                 aligned = true;
@@ -834,6 +841,9 @@ namespace _1RM.View.Host.ProtocolHosts
                 _pendingConfirmH = 0;
                 _pendingDisplayChangeConfirmed = true;
                 _lastSentTime = DateTime.MinValue;
+                _lastAppliedW = 0;
+                _lastAppliedH = 0;
+                _pingPongCount = 0;
                 RdpClientDispose();
                 CreateRdpClient();
                 RdpInitServerInfo();
@@ -983,6 +993,8 @@ namespace _1RM.View.Host.ProtocolHosts
                 {
                     _previousWidth = (uint)e.NewSize.Width;
                     _previousHeight = (uint)e.NewSize.Height;
+                    // a window drag is a brand new request, give it a full round of resends again
+                    _pingPongCount = 0;
                     Execute.OnUIThreadSync(() =>
                     {
                         _loginResizeTimer.Stop();
@@ -1091,7 +1103,7 @@ namespace _1RM.View.Host.ProtocolHosts
                         nw = (uint)(_rdpClient?.Width ?? 0);
                         nh = (uint)(_rdpClient?.Height ?? 0);
                     });
-                    SetRdpResolution(nw, nh, false);
+                    SetRdpResolution(nw, nh, false, compensate: true);
                 }
                 finally
                 {
@@ -1104,18 +1116,43 @@ namespace _1RM.View.Host.ProtocolHosts
         }
 
 
+        /// <summary>
+        /// the last size actually sent to the session, the base of every resend comparison
+        /// </summary>
         private uint _lastSentW = 0;
         private uint _lastSentH = 0;
         private uint _lastSentScale = 0;
+        /// <summary>
+        /// ticks left in the login burst that resends unconditionally, sessions drop early changes
+        /// </summary>
         private int _forcedResendAfterLogin = 0;
+        /// <summary>
+        /// the size we asked the session to apply, waiting for its confirmation event
+        /// </summary>
         private uint _pendingConfirmW = 0;
         private uint _pendingConfirmH = 0;
+        /// <summary>
+        /// true once the session reported applying the pending size
+        /// </summary>
         private volatile bool _pendingDisplayChangeConfirmed = true;
+        /// <summary>
+        /// when the last send went out, the nudge waits a second between tries
+        /// </summary>
         private DateTime _lastSentTime = DateTime.MinValue;
         /// <summary>
-        /// if focus == false, then set size only if the request differs from what was already sent
+        /// the size the session last reported on its own, the clamp counter compares against it
         /// </summary>
-        private void SetRdpResolution(uint w, uint h, bool focus = false)
+        private uint _lastAppliedW = 0;
+        private uint _lastAppliedH = 0;
+        /// <summary>
+        /// the same clamp reported again and again means the session refuses our size, stop after 5
+        /// </summary>
+        private int _pingPongCount = 0;
+        /// <summary>
+        /// if focus == false, then set size only if the request differs from what was already sent;
+        /// compensate keeps the #537 height trim consistent with the one applied at init
+        /// </summary>
+        private void SetRdpResolution(uint w, uint h, bool focus = false, bool compensate = false)
         {
             if (w <= 0 || h <= 0) return;
 
@@ -1128,8 +1165,9 @@ namespace _1RM.View.Host.ProtocolHosts
             var newScaleFactor = _primaryScaleFactor;
             if (this._rdpSettings is { IsScaleFactorFollowSystem: false, ScaleFactorCustomValue: { } })
                 newScaleFactor = this._rdpSettings.ScaleFactorCustomValue ?? _primaryScaleFactor;
-            bool needUpdate = focus
-                         || DiffersFromLastSent(_lastSentW, _lastSentH, _lastSentScale, w, h, newScaleFactor);
+            if (compensate)
+                h = ApplyScaleCompensation(w, h, _primaryScaleFactor, ColorAndBrushHelper.ColorIsTransparent(_rdpSettings.ColorHex));
+            bool needUpdate = focus || DiffersFromLastSent(_lastSentW, _lastSentH, _lastSentScale, w, h, newScaleFactor);
             SimpleLogHelper.Debug($@"SetRdpResolution needUpdate = {needUpdate}, by: W = {_lastSentW} -> {w}, H = {_lastSentH} -> {h}, ScaleFactor = {_lastSentScale} -> {newScaleFactor}, focus = {focus}");
             if (needUpdate)
                 Execute.OnUIThreadSync(() =>
