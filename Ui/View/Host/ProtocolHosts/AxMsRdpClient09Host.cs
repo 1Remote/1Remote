@@ -361,8 +361,12 @@ namespace _1RM.View.Host.ProtocolHosts
             SimpleLogHelper.Debug("RDP Host: the control reconnected by itself");
         }
 
-        // confirmation gate for the login watch: a matching event confirms the pending send,
-        // a non-matching one is adopted as the new state and feeds the clamp counter
+        // Setting the session resolution is a negotiation: we ask for a size and the session
+        // answers through this event with the size it actually applied. A different answer (a
+        // clamp) comes from the server side - limited mode lists, driver alignment steps - and
+        // never depends on the client dpi scale. A matching answer confirms the pending send;
+        // a clamped one is adopted as the new state and feeds the clamp counter below, which
+        // breaks the resend ping-pong the clamp would otherwise cause.
         private void OnRdpClientRemoteDesktopSizeChange(object sender, IMsTscAxEvents_OnRemoteDesktopSizeChangeEvent e)
         {
             // fires when the session actually applied a display change, or when the size changed inside the session

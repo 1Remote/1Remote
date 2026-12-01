@@ -1145,7 +1145,10 @@ namespace _1RM.View.Host.ProtocolHosts
         private uint _lastAppliedW = 0;
         private uint _lastAppliedH = 0;
         /// <summary>
-        /// the same clamp reported again and again means the session refuses our size, stop after 5
+        /// asking for our size while the session keeps answering with the same other size is a
+        /// ping-pong loop: every round the session reapplies and the desktop flickers. Five
+        /// identical clamps mean the size is beyond the session's ability, the watch adopts it
+        /// and stops; a confirmation or a window drag resets the count and restarts the game.
         /// </summary>
         private int _pingPongCount = 0;
         /// <summary>

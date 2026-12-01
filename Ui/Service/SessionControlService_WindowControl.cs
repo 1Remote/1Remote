@@ -26,6 +26,22 @@ namespace _1RM.Service
             }
         }
 
+        public void UpdateTabFocusWatchers()
+        {
+            foreach (var tab in _token2TabWindows.Values)
+            {
+                try
+                {
+                    tab.UpdateFocusWatchTimer();
+                }
+                catch (Exception e)
+                {
+                    // one bad window must not block the notification to the others
+                    SimpleLogHelper.Warning(e);
+                }
+            }
+        }
+
         private FullScreenWindowView MoveToExistedFullScreenWindow(HostBase host, TabWindowView? fromTab)
         {
             // restore from tab to full
