@@ -101,7 +101,7 @@ namespace _1RM.View.Host.ProtocolHosts
         private readonly Timer _disposeFallbackTimer = new Timer(DISPOSE_DISCONNECT_WAIT_MS) { Enabled = false, AutoReset = false };
 
 
-        public static AxMsRdpClient09Host Create(RDP rdp, int width = 0, int height = 0)
+        public static AxMsRdpClient09Host Create(RDP rdp, double width = 0, double height = 0)
         {
             AxMsRdpClient09Host? view = null;
             Execute.OnUIThreadSync(() =>
@@ -111,7 +111,7 @@ namespace _1RM.View.Host.ProtocolHosts
             return view!;
         }
 
-        private AxMsRdpClient09Host(RDP rdp, int width = 0, int height = 0) : base(rdp, true)
+        private AxMsRdpClient09Host(RDP rdp, double width = 0, double height = 0) : base(rdp, true)
         {
             InitializeComponent();
 
@@ -156,17 +156,17 @@ namespace _1RM.View.Host.ProtocolHosts
                         // a fullscreen session talks in raw screen pixels, the window trim does not apply there
                         var expectedH = ExpectedSessionHeight(_rdpClient?.FullScreen == true, nw, nh, _primaryScaleFactor, ColorAndBrushHelper.ColorIsTransparent(_rdpSettings.ColorHex));
                         var msSinceSend = (DateTime.Now - _lastSentTime).TotalMilliseconds;
-                        switch (DecideLoginTick(_lastSentW, _lastSentH, _pendingDisplayChangeConfirmed, nw, expectedH, _forcedResendAfterLogin, msSinceSend, _pingPongCount))
+                        switch (DecideLoginTick(_lastSentW, _lastSentH, _pendingDisplayChangeConfirmed, nw, expectedH, _forcedResendAfterLogin, msSinceSend, _pingPongCount, _primaryScaleFactor))
                         {
                             case nameof(LoginTickAction.Force):
                                 // the session can silently drop a display change right after login, resend unconditionally
                                 _forcedResendAfterLogin--;
-                                SetRdpResolution(nw, expectedH, true, compensate: true);
+                                SetRdpResolution(nw, expectedH, true);
                                 aligned = false;
                                 break;
                             case nameof(LoginTickAction.Nudge):
                                 // sent but the session has not applied it yet: nudge it again once per second
-                                SetRdpResolution(nw, expectedH, true, compensate: true);
+                                SetRdpResolution(nw, expectedH, true);
                                 aligned = false;
                                 break;
                             case nameof(LoginTickAction.Wait):
@@ -199,14 +199,21 @@ namespace _1RM.View.Host.ProtocolHosts
                 {
                     // no Stop() and no Interval change at tick entry: with AutoReset=false the framework
                     // already disabled itself, and setting Interval here would reschedule the dead callback
-                    if (DateTime.Now < _lastLoginTime.AddMinutes(1))
+                    try
                     {
-                        _loginResizeTimer.Interval = 300;
-                        _loginResizeTimer.Start();
+                        if (DateTime.Now < _lastLoginTime.AddMinutes(1))
+                        {
+                            _loginResizeTimer.Interval = 300;
+                            _loginResizeTimer.Start();
+                        }
+                        else
+                        {
+                            SimpleLogHelper.DebugWarning($@"_loginResizeTimer stop");
+                        }
                     }
-                    else
+                    catch (ObjectDisposedException)
                     {
-                        SimpleLogHelper.DebugWarning($@"_loginResizeTimer stop");
+                        // the host disposed the timer while this tick was in flight, nothing to restart
                     }
                 }
             };
@@ -221,7 +228,8 @@ namespace _1RM.View.Host.ProtocolHosts
             });
 
             InitRdp(width, height);
-            GlobalEventHelper.OnScreenResolutionChanged += OnScreenResolutionChanged;
+            // the dpi change subscription lives in CreateRdpClient (idempotent -=/+= pair),
+            // which InitRdp has just run, so adding it here again would double-subscribe
         }
 
         ~AxMsRdpClient09Host()
@@ -271,7 +279,7 @@ namespace _1RM.View.Host.ProtocolHosts
                 {
                     Execute.OnUIThread(() =>
                     {
-                        _rdpClient.FullScreen = false;
+                        _rdpClient?.FullScreen = false;
                     });
                 }
             }
@@ -385,6 +393,11 @@ namespace _1RM.View.Host.ProtocolHosts
                 _rdpClient.OnAutoReconnected += OnRdpClientAutoReconnected;
                 ((System.ComponentModel.ISupportInitialize)(_rdpClient)).EndInit();
                 RdpHost.Child = _rdpClient;
+
+                // RdpClientDispose unsubscribes on every teardown, so a reconnect loses the dpi change
+                // response forever; the -=/+= pair keeps exactly one subscription alive after it
+                GlobalEventHelper.OnScreenResolutionChanged -= OnScreenResolutionChanged;
+                GlobalEventHelper.OnScreenResolutionChanged += OnScreenResolutionChanged;
 
                 SimpleLogHelper.Debug("RDP Host: init CreateControl();");
                 _rdpClient.CreateControl();
@@ -573,7 +586,7 @@ namespace _1RM.View.Host.ProtocolHosts
         }
 
 
-        private void RdpInitDisplay(int width = 0, int height = 0, bool isReconnecting = false)
+        private void RdpInitDisplay(double width = 0, double height = 0, bool isReconnecting = false)
         {
             Debug.Assert(_rdpClient != null); if (_rdpClient == null) return;
             #region Display
@@ -640,8 +653,10 @@ namespace _1RM.View.Host.ProtocolHosts
                             }
                             else
                             {
-                                _rdpClient.DesktopWidth = (int)(width * (_primaryScaleFactor / 100.0));
-                                _rdpClient.DesktopHeight = (int)(height * (_primaryScaleFactor / 100.0));
+                                // round half-up matches the wpf host pixel rounding (DoubleUtil.DoubleToInt),
+                                // keeping the init size identical to the control one instead of off by one
+                                _rdpClient.DesktopWidth = (int)Math.Round(width * (_primaryScaleFactor / 100.0), MidpointRounding.AwayFromZero);
+                                _rdpClient.DesktopHeight = (int)Math.Round(height * (_primaryScaleFactor / 100.0), MidpointRounding.AwayFromZero);
                                 SimpleLogHelper.DebugInfo(@$"RDP Host: init Display set DesktopWidth = {width} * {(_primaryScaleFactor / 100.0):F3} = {_rdpClient.DesktopWidth},  DesktopHeight = {height} * {(_primaryScaleFactor / 100.0):F3} = {_rdpClient.DesktopHeight},     RdpControl.Width = {_rdpClient.Width}, RdpControl.Height = {_rdpClient.Height}");
                                 if (_primaryScaleFactor > 100)
                                 {
@@ -827,13 +842,21 @@ namespace _1RM.View.Host.ProtocolHosts
             #endregion Gateway
         }
 
-        private void InitRdp(int width = 0, int height = 0, bool isReconnecting = false)
+        private void InitRdp(double width = 0, double height = 0, bool isReconnecting = false)
         {
             if (Status != ProtocolHostStatus.NotInit)
                 return;
             try
             {
                 Status = ProtocolHostStatus.Initializing;
+                // a reconnect must not inherit the previous session's login watch: the old timer would
+                // touch the negotiation through the fresh control (see the note on OnRdpClientLoginComplete)
+                _loginResizeTimer?.Stop();
+                _flagHasConnected = false;
+                _forcedResendAfterLogin = 0;
+                // an in-flight tick can still restart the timer via _lastLoginTime in its finally,
+                // so the reset must cover it too
+                _lastLoginTime = DateTime.MinValue;
                 _lastSentW = 0;
                 _lastSentH = 0;
                 _lastSentScale = 0;
@@ -844,6 +867,7 @@ namespace _1RM.View.Host.ProtocolHosts
                 _lastAppliedW = 0;
                 _lastAppliedH = 0;
                 _pingPongCount = 0;
+                _loginCompleted = false;
                 RdpClientDispose();
                 CreateRdpClient();
                 RdpInitServerInfo();
@@ -1062,6 +1086,7 @@ namespace _1RM.View.Host.ProtocolHosts
         {
             if (!_flagHasConnected
                 || Status != ProtocolHostStatus.Connected
+                || !_loginCompleted
                 || _rdpClient?.FullScreen != false
                 || _rdpSettings.RdpWindowResizeMode != ERdpWindowResizeMode.AutoResize) return;
 
@@ -1139,6 +1164,8 @@ namespace _1RM.View.Host.ProtocolHosts
         /// when the last send went out, the nudge waits a second between tries
         /// </summary>
         private DateTime _lastSentTime = DateTime.MinValue;
+        // true only after OnRdpClientLoginComplete: gate for every runtime send on the negotiation window
+        private bool _loginCompleted = false;
         /// <summary>
         /// the size the session last reported on its own, the clamp counter compares against it
         /// </summary>
@@ -1187,10 +1214,14 @@ namespace _1RM.View.Host.ProtocolHosts
                         _pendingConfirmH = h;
                         _pendingDisplayChangeConfirmed = false;
                         _lastSentTime = DateTime.Now;
+                        // never reset the clamp count here: a send that succeeds but gets clamped
+                        // must keep its counter, or the clamp brake can never reach the limit
                     }
-                    catch (COMException)
+                    catch (COMException e)
                     {
-                        // ignore error code 0x8000FFFF
+                        // the session refused the send without an event, count it for the clamp brake
+                        _pingPongCount++;
+                        SimpleLogHelper.DebugWarning($"RDP Host: UpdateSessionDisplaySettings failed ({e.ErrorCode:X8}), clamp count = {_pingPongCount}");
                     }
                     catch (Exception e)
                     {

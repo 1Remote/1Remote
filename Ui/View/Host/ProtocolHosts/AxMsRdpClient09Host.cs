@@ -67,15 +67,25 @@ namespace _1RM.View.Host.ProtocolHosts
         }
 
         // every login-watch tick decision in one place: the clamp brake wins over everything,
-        // a size difference comes next, a session confirmation stops all resends (the session
-        // flickers on every applied change), unconfirmed nudge at most once per second
-        private static string DecideLoginTick(uint lastSentW, uint lastSentH, bool pendingConfirmed, uint nw, uint nh, int forceTicksLeft, double msSinceLastSend, int pingPongCount)
+        // a size difference beyond the scale-aware band comes next, a session confirmation stops
+        // all resends (the session flickers on every applied change), an unconfirmed send falls
+        // back to aligned after 8 silent seconds, unconfirmed nudge at most once per second
+        private static string DecideLoginTick(uint lastSentW, uint lastSentH, bool pendingConfirmed, uint nw, uint nh, int forceTicksLeft, double msSinceLastSend, int pingPongCount, uint scalePercent)
         {
+            // jitter amplitude scales with the dpi multiplier: layout sub-dip jitter times scale/100
+            // plus the double-rounding synthesis, so the band must scale with it
+            var band = scalePercent / 100 + 1;
+            int dw = Math.Abs((int)lastSentW - (int)nw);
+            int dh = Math.Abs((int)lastSentH - (int)nh);
             if (pingPongCount >= 5)
                 return nameof(LoginTickAction.ClampStop);
-            if (lastSentW != nw || lastSentH != nh)
+            if (dw > band || dh > band)
                 return nameof(LoginTickAction.Resize);
             if (pendingConfirmed)
+                return nameof(LoginTickAction.Aligned);
+            // a matching send already kicked the session; if it stayed silent for 8 seconds it is
+            // already at this size and there is nothing left to wait for
+            if (msSinceLastSend >= 8000)
                 return nameof(LoginTickAction.Aligned);
             if (forceTicksLeft > 0)
                 return nameof(LoginTickAction.Force);
@@ -177,15 +187,15 @@ namespace _1RM.View.Host.ProtocolHosts
                 {
                     // the tab may have been closed in the meantime
                     if (_isDisposed) return;
-                    int w = 0;
-                    int h = 0;
+                    double w = 0;
+                    double h = 0;
                     if (ParentWindow is TabWindowView tab)
                     {
                         // force one layout pass so the tab content size is real before the rdp host reads it
                         tab.UpdateLayout();
                         var size = tab.GetTabContentSize(ColorAndBrushHelper.ColorIsTransparent(this._rdpSettings.ColorHex) == true);
-                        w = (int)size.Width;
-                        h = (int)size.Height;
+                        w = size.Width;
+                        h = size.Height;
                     }
                     InitRdp(w, h, true);
                     // the tab may have been closed while the control was built
@@ -235,6 +245,8 @@ namespace _1RM.View.Host.ProtocolHosts
                 if (_rdpClient == null) return;
 
                 Status = ProtocolHostStatus.Disconnected;
+                // the watch would keep kicking a dead control until ReConn re-inits, stop it now
+                _loginResizeTimer?.Stop();
                 ParentWindowResize_StopWatch();
 
                 if (_disposeAfterDisconnect)
@@ -444,6 +456,7 @@ namespace _1RM.View.Host.ProtocolHosts
             ParentWindowResize_StartWatch();
             // the session display may only be touched after the login is done, touching it earlier breaks the negotiation
             _lastLoginTime = DateTime.Now;
+            _loginCompleted = true;
             // ~7s of forced resends covers slow sessions that silently drop the first display change
             _forcedResendAfterLogin = 20;
             _loginResizeTimer.Interval = 800;

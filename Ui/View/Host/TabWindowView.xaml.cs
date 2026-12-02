@@ -94,6 +94,8 @@ namespace _1RM.View.Host
 
                     if (Vm.SelectedItem?.Content.CanResizeNow() != true)
                     {
+                        // restoring the window re-enables the flag even while a reconnect blocks the actual resize
+                        Vm?.SelectedItem?.Content?.ToggleAutoResize(true);
                         return;
                     }
                     Vm?.SelectedItem?.Content?.ToggleAutoResize(true);

@@ -204,7 +204,8 @@ namespace _1RM.Model.ProtocolRunner
                     {
                         var size = tab?.GetTabContentSize(ColorAndBrushHelper.ColorIsTransparent(protocol.ColorHex) == true);
                         SimpleLogHelper.Debug($@"GetHost: initial tab size for rdp = {size?.Width ?? 0}x{size?.Height ?? 0}");
-                        return AxMsRdpClient09Host.Create(rdp, (int)(size?.Width ?? 0), (int)(size?.Height ?? 0));
+                        // keep the tab size in full precision so the init rounding matches the control one
+                        return AxMsRdpClient09Host.Create(rdp, size?.Width ?? 0, size?.Height ?? 0);
                     }
                 case VNC vnc:
                     {
