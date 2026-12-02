@@ -226,7 +226,7 @@ namespace _1RM.Service.DataSource.DAO
     {
         public static string GetSqliteConnectionString(string dbPath)
         {
-            //return $"Data Source={dbPath}; Pooling=true;Min Pool Size=1";
+            // pooling must stay off: a pooled handle keeps the db file locked so sync tools cannot update it
             // SQLite requires UNC paths to be specified as file URIs with four slashes
             // See: https://www.sqlite.org/uri.html
             var dataSource = dbPath;
@@ -236,7 +236,7 @@ namespace _1RM.Service.DataSource.DAO
                 // Convert UNC path to file URI format: \\server\share\path -> \\\\server\share\path
                 dataSource = "\\\\\\\\" + dataSource.Trim('\\');
             }
-            return $"Data Source={dataSource}; Pooling=true;Min Pool Size=1";
+            return $"Data Source={dataSource}";
         }
 
         public static string GetMysqlConnectionString(string host, int port, string dbName, string user, string password, int connectTimeOutSeconds)
