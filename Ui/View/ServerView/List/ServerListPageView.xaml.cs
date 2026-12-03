@@ -190,10 +190,8 @@ namespace _1RM.View.ServerView
             else
             {
                 if ((Keyboard.Modifiers & ModifierKeys.Control) != 0) row.IsSelected = !row.IsSelected;
-                else
+                else if (Keyboard.Modifiers == ModifierKeys.None)
                 {
-                    foreach (var item in ((ServerListPageViewModel)DataContext).VmServerList)
-                        item.IsSelected = ReferenceEquals(item, row);
                     _dragRow = row;
                     _dragStart = e.GetPosition(LvServerCards);
                 }

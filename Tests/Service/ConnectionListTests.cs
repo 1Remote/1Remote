@@ -56,7 +56,7 @@ namespace Tests.Service
                 Assert.True(version > 0);
                 // A stale editor from the other client must not write the pin as part of the connection JSON.
                 first.DisplayName = "renamed";
-                Assert.True(reader.UpdateServer(first).IsSuccess);
+                Assert.True(reader.UpdateServer(first, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()).IsSuccess);
                 var reloaded = reader.GetServers();
                 Assert.True(reloaded.IsSuccess, reloaded.ErrorInfo);
                 Assert.Equal(2, reloaded.Items.Count(row => row.IsPinnedInList));

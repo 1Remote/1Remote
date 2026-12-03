@@ -425,7 +425,7 @@ VALUES
 `{nameof(TableServer.ClassVersion)}` = @{nameof(TableServer.ClassVersion)},
 `{nameof(TableServer.Json)}` = @{nameof(TableServer.Json)}
 WHERE `{nameof(TableServer.Id)}`= @{nameof(TableServer.Id)};");
-        public override Result UpdateServer(ProtocolBase server)
+        public override Result UpdateServer(ProtocolBase server, long dataVersion)
         {
             string info = IoC.Translate("We can not update on database:");
             lock (this)
@@ -437,7 +437,7 @@ WHERE `{nameof(TableServer.Id)}`= @{nameof(TableServer.Id)};");
                     var ret = _dbConnection?.Execute(SqlUpdate, server.ToTableServer()) > 0;
                     if (ret)
                     {
-                        SetTableUpdateTimestamp(TableServer.TABLE_NAME);
+                        SetTableUpdateTimestamp(TableServer.TABLE_NAME, dataVersion);
                         return Result.Success();
                     }
                     else
@@ -453,7 +453,7 @@ WHERE `{nameof(TableServer.Id)}`= @{nameof(TableServer.Id)};");
             }
         }
 
-        public override Result UpdateServer(IEnumerable<ProtocolBase> servers)
+        public override Result UpdateServer(IEnumerable<ProtocolBase> servers, long dataVersion)
         {
             string info = IoC.Translate("We can not update on database:");
             lock (this)
@@ -466,7 +466,7 @@ WHERE `{nameof(TableServer.Id)}`= @{nameof(TableServer.Id)};");
                     var ret = _dbConnection?.Execute(SqlUpdate, items) > 0;
                     if (ret)
                     {
-                        SetTableUpdateTimestamp(TableServer.TABLE_NAME);
+                        SetTableUpdateTimestamp(TableServer.TABLE_NAME, dataVersion);
                         return Result.Success();
                     }
                     else

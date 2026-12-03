@@ -49,7 +49,7 @@ namespace _1RM.Model
 
 
         /// <summary>
-        /// reload data based on `LastReadFromDataSourceMillisecondsTimestamp` and `DataSourceDataUpdateTimestamp`
+        /// reload data by comparing the db stored data version with the version seen at the last read
         /// return true if read data
         /// </summary>
         public bool ReloadAll(bool force = false)
@@ -187,7 +187,7 @@ namespace _1RM.Model
                 {
                     if (needReload)
                     {
-                        ReloadAll(); // UpdateServers & needReload
+                        ReloadAll(true); // UpdateServers & needReload: the seen version recorded by the edit would hide the external change the pre-check caught
                     }
                     else
                     {

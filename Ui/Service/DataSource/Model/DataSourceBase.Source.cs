@@ -35,10 +35,8 @@ namespace _1RM.Service.DataSource.Model
         private long _lastPinRevision = -1;
         private EnumDatabaseStatus? _lastReadDataSourceStatus = null;
 
-        /// <summary>
-        /// Last time read servers from data source, in milliseconds since epoch.
-        /// </summary>
-        [JsonIgnore] private readonly Dictionary<string, long> _lastReadTimestamp = new Dictionary<string, long>();
+        // table -> data version seen together with the cached data; key absent = must read
+        [JsonIgnore] private readonly Dictionary<string, long> _lastSeenDataVersion = new Dictionary<string, long>();
 
 
         /// <summary>
@@ -47,9 +45,9 @@ namespace _1RM.Service.DataSource.Model
         /// <param name="tableName"></param>
         public bool NeedRead(string tableName)
         {
-            if (!_lastReadTimestamp.ContainsKey(tableName) || _lastReadTimestamp[tableName] <= 0)
+            if (!_lastSeenDataVersion.TryGetValue(tableName, out var seen))
             {
-                SimpleLogHelper.Debug($"Check NeedRead of [{DataSourceName}] = RAM 0 < DB any = True");
+                SimpleLogHelper.Debug($"Check NeedRead of [{DataSourceName}] = no seen version = True");
                 return true;
             }
 
@@ -73,13 +71,13 @@ namespace _1RM.Service.DataSource.Model
             var ret = dataBase.GetTableUpdateTimestamp(tableName);
             if (!ret.IsSuccess)
             {
-                SimpleLogHelper.Debug($"Check NeedRead of [{DataSourceName}] = RAM {_lastReadTimestamp[tableName]} < DB {ret.Result} = {_lastReadTimestamp[tableName] < ret.Result}");
+                SimpleLogHelper.Debug($"Check NeedRead of [{DataSourceName}] = version query failed = True");
                 SetStatus(false);
             }
             else
             {
-                // read data source update timestamp，and compare with last read timestamp. if 
-                if (_lastReadTimestamp[tableName] < ret.Result) return true;
+                // any version change (up or down) means the data was replaced, e.g. by a sync tool
+                if (ret.Result != seen) return true;
                 if (tableName != TableServer.TABLE_NAME) return false;
                 var pins = dataBase.GetTableUpdateTimestamp(IDatabase.ListPinsRevision);
                 return !pins.IsSuccess || pins.Result != System.Threading.Interlocked.Read(ref _lastPinRevision);
@@ -87,35 +85,35 @@ namespace _1RM.Service.DataSource.Model
             return true;
         }
 
+        /// <summary>
+        /// forget the seen versions so the next check must read again
+        /// </summary>
         public void ClearReadTimestamp()
         {
-            _lastReadTimestamp.Clear();
+            _lastSeenDataVersion.Clear();
         }
 
         /// <summary>
-        /// reset to 0, means need read.
+        /// remember the data version that was read together with the cached data; 0 is legal (version row missing)
         /// </summary>
-        private void SetReadTimestampTo0(string tableName)
+        private void RecordSeenVersion(string tableName, long version)
         {
-            SetReadTimestamp(tableName, 0); // reset to 0, means need read.
-        }
-        /// <summary>
-        /// set the table read timestamp to a specific value, default is current time in milliseconds since epoch.
-        /// </summary>
-        private void SetReadTimestamp(string tableName, long timestamp = -1)
-        {
-            if (timestamp < 0)
+            if (_lastSeenDataVersion.ContainsKey(tableName))
             {
-                timestamp = DateTimeOffset.Now.ToUnixTimeMilliseconds();
-            }
-            if (_lastReadTimestamp.ContainsKey(tableName))
-            {
-                _lastReadTimestamp[tableName] = timestamp;
+                _lastSeenDataVersion[tableName] = version;
             }
             else
             {
-                _lastReadTimestamp.Add(tableName, timestamp);
+                _lastSeenDataVersion.Add(tableName, version);
             }
+        }
+
+        /// <summary>
+        /// drop the seen version so the next check must read again
+        /// </summary>
+        private void MarkDirty(string tableName)
+        {
+            _lastSeenDataVersion.Remove(tableName);
         }
 
 
@@ -136,6 +134,7 @@ namespace _1RM.Service.DataSource.Model
             long pinRevision;
             lock (this)
             {
+                var versionAtRead = GetDataBase().GetTableUpdateTimestamp(TableServer.TABLE_NAME); // ask BEFORE reading rows
                 // Capture the revision before loading, so a concurrent pin is picked up at the next refresh.
                 var pins = GetDataBase().GetTableUpdateTimestamp(IDatabase.ListPinsRevision);
                 if (!pins.IsSuccess) return CachedProtocols;
@@ -144,7 +143,10 @@ namespace _1RM.Service.DataSource.Model
                 {
                     return CachedProtocols;
                 }
-                SetReadTimestamp(TableServer.TABLE_NAME);
+                if (versionAtRead.IsSuccess)
+                {
+                    RecordSeenVersion(TableServer.TABLE_NAME, versionAtRead.Result); // record the version queried BEFORE reading rows; a later value could hide a concurrent write
+                }
                 SetStatus(true);
                 protocols = result.Items;
                 pinRevision = pins.Result;
@@ -297,8 +299,8 @@ namespace _1RM.Service.DataSource.Model
                 var result = GetDataBase().AddServer(ref tmp);
                 if (result.IsSuccess)
                 {
-                    SetReadTimestampTo0(TableServer.TABLE_NAME);
-                    SetReadTimestampTo0(TableCredential.TABLE_NAME); // because server may add by import one have credential, so we need to reload credentials too.
+                    MarkDirty(TableServer.TABLE_NAME);
+                    MarkDirty(TableCredential.TABLE_NAME); // because server may add by import one have credential, so we need to reload credentials too.
                     SetStatus(true);
                     server.Id = tmp.Id;
                 }
@@ -322,8 +324,8 @@ namespace _1RM.Service.DataSource.Model
                 var ret = GetDataBase().AddServer(cloneList);
                 if (ret.IsSuccess)
                 {
-                    SetReadTimestampTo0(TableServer.TABLE_NAME);
-                    SetReadTimestampTo0(TableCredential.TABLE_NAME); // because server may add by import one have credential, so we need to reload credentials too.
+                    MarkDirty(TableServer.TABLE_NAME);
+                    MarkDirty(TableCredential.TABLE_NAME); // because server may add by import one have credential, so we need to reload credentials too.
                     SetStatus(true);
                 }
                 return ret;
@@ -348,13 +350,15 @@ namespace _1RM.Service.DataSource.Model
                     tmp.EncryptToDatabaseLevel();
                     cloneList.Add(tmp);
                 }
-                var ret = GetDataBase().UpdateServer(cloneList);
+                long dataVersion = DateTimeOffset.Now.ToUnixTimeMilliseconds(); // writer's clock; same machine writes and records it; must be > 0
+                var ret = GetDataBase().UpdateServer(cloneList, dataVersion);
                 if (!ret.IsSuccess)
                 {
                     return ret;
                 }
 
                 // update viewmodel
+                bool allFound = true;
                 foreach (var protocolServer in servers)
                 {
                     var old = CachedProtocols.FirstOrDefault(x => x.Id == protocolServer.Id);
@@ -368,11 +372,18 @@ namespace _1RM.Service.DataSource.Model
                     }
                     else
                     {
-                        SetReadTimestampTo0(TableServer.TABLE_NAME);
+                        allFound = false;
                         break;
                     }
                 }
-                SetReadTimestamp(TableServer.TABLE_NAME);
+                if (allFound)
+                {
+                    RecordSeenVersion(TableServer.TABLE_NAME, dataVersion); // exactly what we wrote
+                }
+                else
+                {
+                    MarkDirty(TableServer.TABLE_NAME); // cache is missing a server: force one full reload next check
+                }
                 SetStatus(true);
                 return ret;
             }
@@ -524,10 +535,14 @@ namespace _1RM.Service.DataSource.Model
             }
             lock (this)
             {
+                var versionAtRead = GetDataBase().GetTableUpdateTimestamp(TableCredential.TABLE_NAME); // ask BEFORE reading rows
                 var result = GetDataBase().GetCredentials();
                 if (result.IsSuccess)
                 {
-                    SetReadTimestamp(TableCredential.TABLE_NAME);
+                    if (versionAtRead.IsSuccess)
+                    {
+                        RecordSeenVersion(TableCredential.TABLE_NAME, versionAtRead.Result); // record the version queried BEFORE reading rows; a later value could hide a concurrent write
+                    }
                     foreach (var credential in result.Items)
                     {
                         credential.DataSource = this;

@@ -17,17 +17,19 @@ namespace _1RM.View.Host
     public partial class TabWindowView
     {
         private readonly Timer _timer4CheckForegroundWindow = new Timer();
+        private bool _focusWatchTimerDisposed = false;
 
         private void TimerInitOnLoaded()
         {
-            _timer4CheckForegroundWindow.Interval = 100;
+            _timer4CheckForegroundWindow.Interval = 250;
             _timer4CheckForegroundWindow.AutoReset = false;
             _timer4CheckForegroundWindow.Elapsed += Timer4CheckForegroundWindowOnElapsed;
-            _timer4CheckForegroundWindow.Start();
+            UpdateFocusWatchTimer();
         }
 
         private void TimerDispose()
         {
+            _focusWatchTimerDisposed = true;
             try
             {
                 _timer4CheckForegroundWindow?.Dispose();
@@ -39,9 +41,11 @@ namespace _1RM.View.Host
 
         // The timer is kept for RunForRdpV2 only (mouse-position driven RDP focus).
         // The integrate/foreground logic formerly polled here is now event driven, see OnForegroundWinEvent.
+        // It runs only while the mouse-leave focus setting is on, see UpdateFocusWatchTimer.
         private void Timer4CheckForegroundWindowOnElapsed(object? sender, ElapsedEventArgs e)
         {
-            _timer4CheckForegroundWindow.Stop();
+            if (IoC.Get<ConfigurationService>().General.TabWindowSetFocusToLocalDesktopOnMouseLeaveRdpWindow == false)
+                return; // the setting is off: let the timer die, UpdateFocusWatchTimer restarts it
             try
             {
                 RunForRdpV2();
@@ -54,6 +58,16 @@ namespace _1RM.View.Host
             {
                 _timer4CheckForegroundWindow.Start();
             }
+        }
+
+        // start/stop the focus watch timer by the setting; called on load and on the setting change
+        public void UpdateFocusWatchTimer()
+        {
+            if (IsLoaded == false || _focusWatchTimerDisposed) return;
+            if (IoC.Get<ConfigurationService>().General.TabWindowSetFocusToLocalDesktopOnMouseLeaveRdpWindow)
+                _timer4CheckForegroundWindow.Start();
+            else
+                _timer4CheckForegroundWindow.Stop();
         }
 
 

@@ -25,7 +25,7 @@ namespace _1RM.View.Host
         public SettingsPageViewModel SettingsPage => IoC.Get<SettingsPageViewModel>();
 
         private IntPtr _hWndTabContent = IntPtr.Zero;
-        private readonly Timer _timer_ObserveTabSwitching = new Timer(5);
+        private readonly Timer _timer_ObserveTabSwitching = new Timer(20);
         private ElapsedEventHandler _awaitTabSwitchingHandler;
         private int _timer_Count = 0;
 
@@ -143,7 +143,7 @@ namespace _1RM.View.Host
                         // Since there is no event notification when a new tab becomes active,
                         // we use a timer to detect this change and then give focus to the newly
                         // active tab.
-                        _timer_Count = 40;  // 5ms interval, total 200ms
+                        _timer_Count = 40;  // 20ms interval, up to 40 ticks (~800ms+ window)
                         _timer_ObserveTabSwitching.Start();
                     }
                     foreach (var item in Items)

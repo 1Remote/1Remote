@@ -7,6 +7,7 @@
                 xmlns:view="clr-namespace:_1RM.View"
                 xmlns:controls="clr-namespace:_1RM.Controls"
                 xmlns:controls1="clr-namespace:Shawn.Utils.Wpf.Controls;assembly=Shawn.Utils.Wpf"
+                xmlns:converters="clr-namespace:Shawn.Utils.WpfResources.Converter;assembly=Shawn.Utils.WpfResources"
                 xmlns:model="clr-namespace:_1RM.Model"
                 xmlns:attachProperty="clr-namespace:Shawn.Utils.WpfResources.Theme.AttachProperty;assembly=Shawn.Utils.WpfResources"
                 xmlns:s="https://github.com/canton7/Stylet"
@@ -30,6 +31,7 @@
 
 
             <system:Double x:Key="ServerItemHeight">40</system:Double>
+            <converters:ConverterIsGreaterThan x:Key="UseSingleRowSelectionBar" CompareValue="640"/>
 
 
 
@@ -157,7 +159,7 @@
         <Grid Margin="0 21 0 0" Background="{DynamicResource BackgroundBrush}">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"></RowDefinition>
-                <RowDefinition Height="*" MinHeight="300"></RowDefinition>
+                <RowDefinition Height="*"></RowDefinition>
                 <RowDefinition Height="Auto"></RowDefinition>
             </Grid.RowDefinitions>
 
@@ -490,7 +492,7 @@
                                         <Setter.Value>
                                             <ControlTemplate TargetType="{x:Type GroupItem}">
                                                 <Grid>
-                                                    <Expander IsExpanded="{Binding Items[0].GroupedIsExpanded, FallbackValue=False, TargetNullValue=False}"
+                                                    <Expander IsExpanded="{Binding Items[0].GroupedIsExpanded, FallbackValue=False}"
                                                               Background="{DynamicResource BackgroundBrush}" 
                                                               Foreground="{DynamicResource BackgroundTextBrush}" 
                                                               Style="{StaticResource ExpanderWithAnEye}"
@@ -762,20 +764,32 @@
 
             <Border Grid.Row="2" Background="{DynamicResource PrimaryMidBrush}" Padding="0,5"
                     Visibility="{Binding IsAnySelected, Converter={StaticResource ConverterBool2Visible}}">
-                <WrapPanel VerticalAlignment="Center">
+                <DockPanel>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
+                                <Setter Property="DockPanel.Dock" Value="Top"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ActualWidth, RelativeSource={RelativeSource AncestorType=DockPanel}, Converter={StaticResource UseSingleRowSelectionBar}}" Value="True">
+                                        <Setter Property="DockPanel.Dock" Value="Left"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </StackPanel.Style>
                         <Button Height="30" MinWidth="80" Margin="5 0" Content="{DynamicResource Cancel}" Command="{Binding CmdCancelSelected}"></Button>
                         <TextBlock Style="{StaticResource TextBlockBase}" Text="{DynamicResource server_editor_multi_selected_count}" VerticalAlignment="Center" HorizontalAlignment="Center" Foreground="{DynamicResource PrimaryTextBrush}"></TextBlock>
                         <TextBlock Style="{StaticResource TextBlockBase}" Text="{Binding SelectedCount}" VerticalAlignment="Center" HorizontalAlignment="Center" Foreground="{DynamicResource PrimaryTextBrush}" Margin="5 0 0 0"></TextBlock>
                     </StackPanel>
-                    <Button Height="30" Padding="5 0" Margin="5 0 0 0" Content="{DynamicResource Pin}" Command="{Binding CmdSetPins}" CommandParameter="pin"/>
-                    <Button Height="30" Padding="5 0" Margin="5 0 0 0" Content="{DynamicResource Unpin}" Command="{Binding CmdSetPins}" CommandParameter="unpin"/>
-                    <Button Height="30" MinWidth="80" Margin="5 0 0 0" Content="{DynamicResource Connect}" Command="{Binding CmdConnectSelected}"></Button>
-                    <Button Height="30" MinWidth="80" Margin="5 0 0 0" Content="{DynamicResource Edit}" Command="{Binding CmdMultiEditSelected}"></Button>
-                    <Button Height="30" MinWidth="80" Margin="5 0 0 0" Content="{DynamicResource 'Create desktop shortcut'}" Command="{Binding CmdCreateDesktopShortcut}"></Button>
-                    <Button Height="30" MinWidth="80" Margin="5 0 0 0" Content="{DynamicResource Delete}" Command="{Binding CmdDeleteSelected}"></Button>
-                    <Button Height="30" MinWidth="80" Margin="5 0" Content="{DynamicResource Export}" Command="{Binding CmdExportSelectedToJson}"></Button>
-                </WrapPanel>
+                    <WrapPanel HorizontalAlignment="Right" VerticalAlignment="Center">
+                        <Button Height="30" Padding="5 0" Margin="5 0 0 0" Content="{DynamicResource Pin}" Command="{Binding CmdSetPins}" CommandParameter="pin"/>
+                        <Button Height="30" Padding="5 0" Margin="5 0 0 0" Content="{DynamicResource Unpin}" Command="{Binding CmdSetPins}" CommandParameter="unpin"/>
+                        <Button Height="30" MinWidth="80" Margin="5 0 0 0" Content="{DynamicResource Connect}" Command="{Binding CmdConnectSelected}"></Button>
+                        <Button Height="30" MinWidth="80" Margin="5 0 0 0" Content="{DynamicResource Edit}" Command="{Binding CmdMultiEditSelected}"></Button>
+                        <Button Height="30" MinWidth="80" Margin="5 0 0 0" Content="{DynamicResource 'Create desktop shortcut'}" Command="{Binding CmdCreateDesktopShortcut}"></Button>
+                        <Button Height="30" MinWidth="80" Margin="5 0 0 0" Content="{DynamicResource Delete}" Command="{Binding CmdDeleteSelected}"></Button>
+                        <Button Height="30" MinWidth="80" Margin="5 0" Content="{DynamicResource Export}" Command="{Binding CmdExportSelectedToJson}"></Button>
+                    </WrapPanel>
+                </DockPanel>
             </Border>
         </Grid>
 

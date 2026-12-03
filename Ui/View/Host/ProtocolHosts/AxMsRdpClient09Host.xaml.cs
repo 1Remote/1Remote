@@ -83,6 +83,12 @@ namespace _1RM.View.Host.ProtocolHosts
         /// </summary>
         private bool _flagHasEverConnected = false;
 
+        // set while the control is busy with its own auto reconnect (its "Reconnecting" screen)
+        private volatile bool _controlAutoReconnectInProgress = false;
+        // set when the user cancelled that screen: stop unless another address answers
+        private volatile bool _stopIfNoAddressFound = false;
+        // set by Dispose(): no reconnect may start afterwards
+        private volatile bool _isDisposed = false;
 
         private readonly System.Timers.Timer _loginResizeTimer; // timer for login resize, to fix the issue that the rdp client size is not correct when login
         private DateTime _lastLoginTime = DateTime.MinValue;
@@ -134,16 +140,54 @@ namespace _1RM.View.Host.ProtocolHosts
             _loginResizeTimer = new Timer(300) { Enabled = false, AutoReset = false };
             _loginResizeTimer.Elapsed += (sender, args) =>
             {
-                _loginResizeTimer.Stop();
                 try
                 {
-                    var nw = (uint)(_rdpClient?.Width ?? 0);
-                    var nh = (uint)(_rdpClient?.Height ?? 0);
-                    // tip: the control default width is 288
-                    if (_rdpClient?.DesktopWidth > nw
-                        || _rdpClient?.DesktopHeight > nh)
+                    var aligned = true;
+                    Execute.OnUIThreadSync(() =>
                     {
-                        SimpleLogHelper.DebugInfo($@"_loginResizeTimer start run... {_rdpClient?.DesktopWidth}, {nw}, {_rdpClient?.DesktopHeight}, {nh}");
+                        // read the layout state and the control size on the ui thread, they are not thread safe
+                        if (ShouldSkipResizeForUnarrangedControl(RdpHost.ActualWidth, RdpHost.ActualHeight))
+                        {
+                            aligned = false;
+                            return;
+                        }
+                        var nw = (uint)(_rdpClient?.Width ?? 0);
+                        var nh = (uint)(_rdpClient?.Height ?? 0);
+                        // a fullscreen session talks in raw screen pixels, the window trim does not apply there
+                        var expectedH = ExpectedSessionHeight(_rdpClient?.FullScreen == true, nw, nh, _primaryScaleFactor, ColorAndBrushHelper.ColorIsTransparent(_rdpSettings.ColorHex));
+                        var msSinceSend = (DateTime.Now - _lastSentTime).TotalMilliseconds;
+                        switch (DecideLoginTick(_lastSentW, _lastSentH, _pendingDisplayChangeConfirmed, nw, expectedH, _forcedResendAfterLogin, msSinceSend, _pingPongCount))
+                        {
+                            case nameof(LoginTickAction.Force):
+                                // the session can silently drop a display change right after login, resend unconditionally
+                                _forcedResendAfterLogin--;
+                                SetRdpResolution(nw, expectedH, true, compensate: true);
+                                aligned = false;
+                                break;
+                            case nameof(LoginTickAction.Nudge):
+                                // sent but the session has not applied it yet: nudge it again once per second
+                                SetRdpResolution(nw, expectedH, true, compensate: true);
+                                aligned = false;
+                                break;
+                            case nameof(LoginTickAction.Wait):
+                                aligned = false;
+                                break;
+                            case nameof(LoginTickAction.ClampStop):
+                                // the session keeps clamping our request, adopt its size and stop the login watch
+                                SimpleLogHelper.DebugWarning(@"RDP Host: the session clamps the display change, stop the login watch");
+                                aligned = true;
+                                break;
+                            case nameof(LoginTickAction.Aligned):
+                                aligned = true;
+                                break;
+                            default:
+                                aligned = false;
+                                break;
+                        }
+                    });
+                    if (aligned == false)
+                    {
+                        SimpleLogHelper.DebugInfo(@"_loginResizeTimer: the session size is not synced yet, keep watching");
                         ReSizeRdpToControlSize();
                     }
                     else
@@ -153,8 +197,11 @@ namespace _1RM.View.Host.ProtocolHosts
                 }
                 finally
                 {
+                    // no Stop() and no Interval change at tick entry: with AutoReset=false the framework
+                    // already disabled itself, and setting Interval here would reschedule the dead callback
                     if (DateTime.Now < _lastLoginTime.AddMinutes(1))
                     {
+                        _loginResizeTimer.Interval = 300;
                         _loginResizeTimer.Start();
                     }
                     else
@@ -185,6 +232,8 @@ namespace _1RM.View.Host.ProtocolHosts
 
         public void Dispose()
         {
+            // only reconnects are blocked here, this method still releases the control
+            _isDisposed = true;
             if (_rdpClient != null && (Status == ProtocolHostStatus.Connecting || Status == ProtocolHostStatus.Connected))
             {
                 // a second Disconnect() on the disconnecting control fails, and must not end in a direct dispose either
@@ -291,6 +340,7 @@ namespace _1RM.View.Host.ProtocolHosts
         {
             lock (_rdpClientDisposeLock)
             {
+                _controlAutoReconnectInProgress = false;
                 _rdpClient = new AxMsRdpClient9NotSafeForScriptingEx();
 
                 SimpleLogHelper.Debug("RDP Host: init new AxMsRdpClient9NotSafeForScriptingEx()");
@@ -327,6 +377,12 @@ namespace _1RM.View.Host.ProtocolHosts
                 };
                 _rdpClient.OnConnected += OnRdpClientConnected;
                 _rdpClient.OnLoginComplete += OnRdpClientLoginComplete;
+                // the only signal that the session really applied a display change, a clean call does not imply it
+                _rdpClient.OnRemoteDesktopSizeChange += OnRdpClientRemoteDesktopSizeChange;
+                // the control reconnects by itself and shows its own screen
+                // reason 1 afterwards means the user cancelled that screen
+                _rdpClient.OnAutoReconnecting += OnRdpClientAutoReconnecting;
+                _rdpClient.OnAutoReconnected += OnRdpClientAutoReconnected;
                 ((System.ComponentModel.ISupportInitialize)(_rdpClient)).EndInit();
                 RdpHost.Child = _rdpClient;
 
@@ -778,6 +834,16 @@ namespace _1RM.View.Host.ProtocolHosts
             try
             {
                 Status = ProtocolHostStatus.Initializing;
+                _lastSentW = 0;
+                _lastSentH = 0;
+                _lastSentScale = 0;
+                _pendingConfirmW = 0;
+                _pendingConfirmH = 0;
+                _pendingDisplayChangeConfirmed = true;
+                _lastSentTime = DateTime.MinValue;
+                _lastAppliedW = 0;
+                _lastAppliedH = 0;
+                _pingPongCount = 0;
                 RdpClientDispose();
                 CreateRdpClient();
                 RdpInitServerInfo();
@@ -794,7 +860,7 @@ namespace _1RM.View.Host.ProtocolHosts
             {
                 GridMessageBox.Visibility = Visibility.Visible;
                 TbMessageTitle.Visibility = Visibility.Collapsed;
-                TbMessage.Text = e.Message;
+                ShowMessage(e.Message);
 
                 Status = ProtocolHostStatus.NotInit;
             }
@@ -823,7 +889,7 @@ namespace _1RM.View.Host.ProtocolHosts
                 {
                     GridMessageBox.Visibility = Visibility.Visible;
                     TbMessageTitle.Visibility = Visibility.Collapsed;
-                    TbMessage.Text = e.Message;
+                    ShowMessage(e.Message);
                     Status = ProtocolHostStatus.Disconnected;
                 }
             });
@@ -861,6 +927,12 @@ namespace _1RM.View.Host.ProtocolHosts
         public override bool CanResizeNow()
         {
             return Status == ProtocolHostStatus.Connected || Status == ProtocolHostStatus.Disconnected;
+        }
+
+        public override void OnTabSelected()
+        {
+            // a tab hidden in the background missed every size change, sync its session on selection
+            ReSizeRdpToControlSize();
         }
 
         #endregion Base Interface
@@ -921,6 +993,8 @@ namespace _1RM.View.Host.ProtocolHosts
                 {
                     _previousWidth = (uint)e.NewSize.Width;
                     _previousHeight = (uint)e.NewSize.Height;
+                    // a window drag is a brand new request, give it a full round of resends again
+                    _pingPongCount = 0;
                     Execute.OnUIThreadSync(() =>
                     {
                         _loginResizeTimer.Stop();
@@ -978,7 +1052,8 @@ namespace _1RM.View.Host.ProtocolHosts
 
 
 
-        private static bool _isReSizeRdpToControlSizeRunning = false;
+        private readonly object _resizeRunningLocker = new object();
+        private bool _isReSizeRdpToControlSizeRunning = false;
         /// <summary>
         /// set remote resolution to _rdpClient size if is AutoResize
         /// if focus == false, then set size only if new size != old size
@@ -986,11 +1061,11 @@ namespace _1RM.View.Host.ProtocolHosts
         private void ReSizeRdpToControlSize()
         {
             if (!_flagHasConnected
+                || Status != ProtocolHostStatus.Connected
                 || _rdpClient?.FullScreen != false
                 || _rdpSettings.RdpWindowResizeMode != ERdpWindowResizeMode.AutoResize) return;
 
-
-            lock (this)
+            lock (_resizeRunningLocker)
             {
                 if (_isReSizeRdpToControlSizeRunning == true)
                 {
@@ -1003,41 +1078,84 @@ namespace _1RM.View.Host.ProtocolHosts
 
             Task.Factory.StartNew(() =>
             {
-                while (true)
+                try
                 {
-                    // Window drag and drop resize only after mouse button release, 当拖动最大化的窗口时，需检测鼠标按键释放后再调整分辨率，详见：https://github.com/1Remote/1Remote/issues/553
-                    var isPressed = false;
-                    Execute.OnUIThreadSync(() => { isPressed = Mouse.LeftButton == MouseButtonState.Pressed; });
-                    if (!isPressed)
-                        break;
+                    while (true)
+                    {
+                        // Window drag and drop resize only after mouse button release, 当拖动最大化的窗口时，需检测鼠标按键释放后再调整分辨率，详见：https://github.com/1Remote/1Remote/issues/553
+                        var isPressed = false;
+                        Execute.OnUIThreadSync(() => { isPressed = Mouse.LeftButton == MouseButtonState.Pressed; });
+                        if (!isPressed)
+                            break;
 #if DEBUG
-                    SimpleLogHelper.Debug($@"RDP ReSizeRdpToControlSize  delay since mouse is pressed");
+                        SimpleLogHelper.Debug($@"RDP ReSizeRdpToControlSize  delay since mouse is pressed");
 #endif
-                    Thread.Sleep(300);
-                }
+                        Thread.Sleep(300);
+                    }
 
-                var nw = (uint)(_rdpClient?.Width ?? 0);
-                var nh = (uint)(_rdpClient?.Height ?? 0);
-                // tip: the control default width is 288
-                if (_rdpClient?.DesktopWidth != nw
-                    || _rdpClient?.DesktopHeight != nh)
-                {
-                    SetRdpResolution(nw, nh, false);
+                    var nw = (uint)0;
+                    var nh = (uint)0;
+                    Execute.OnUIThreadSync(() =>
+                    {
+                        // a host never arranged has no real control size, leave 0 to let SetRdpResolution skip it
+                        if (ShouldSkipResizeForUnarrangedControl(RdpHost.ActualWidth, RdpHost.ActualHeight))
+                            return;
+                        nw = (uint)(_rdpClient?.Width ?? 0);
+                        nh = (uint)(_rdpClient?.Height ?? 0);
+                    });
+                    SetRdpResolution(nw, nh, false, compensate: true);
                 }
-
-                lock (this)
+                finally
                 {
-                    _isReSizeRdpToControlSizeRunning = false;
+                    lock (_resizeRunningLocker)
+                    {
+                        _isReSizeRdpToControlSizeRunning = false;
+                    }
                 }
             });
         }
 
 
-        private uint _lastScaleFactor = 0;
         /// <summary>
-        /// if focus == false, then set size only if new size != old size
+        /// the last size actually sent to the session, the base of every resend comparison
         /// </summary>
-        private void SetRdpResolution(uint w, uint h, bool focus = false)
+        private uint _lastSentW = 0;
+        private uint _lastSentH = 0;
+        private uint _lastSentScale = 0;
+        /// <summary>
+        /// ticks left in the login burst that resends unconditionally, sessions drop early changes
+        /// </summary>
+        private int _forcedResendAfterLogin = 0;
+        /// <summary>
+        /// the size we asked the session to apply, waiting for its confirmation event
+        /// </summary>
+        private uint _pendingConfirmW = 0;
+        private uint _pendingConfirmH = 0;
+        /// <summary>
+        /// true once the session reported applying the pending size
+        /// </summary>
+        private volatile bool _pendingDisplayChangeConfirmed = true;
+        /// <summary>
+        /// when the last send went out, the nudge waits a second between tries
+        /// </summary>
+        private DateTime _lastSentTime = DateTime.MinValue;
+        /// <summary>
+        /// the size the session last reported on its own, the clamp counter compares against it
+        /// </summary>
+        private uint _lastAppliedW = 0;
+        private uint _lastAppliedH = 0;
+        /// <summary>
+        /// asking for our size while the session keeps answering with the same other size is a
+        /// ping-pong loop: every round the session reapplies and the desktop flickers. Five
+        /// identical clamps mean the size is beyond the session's ability, the watch adopts it
+        /// and stops; a confirmation or a window drag resets the count and restarts the game.
+        /// </summary>
+        private int _pingPongCount = 0;
+        /// <summary>
+        /// if focus == false, then set size only if the request differs from what was already sent;
+        /// compensate keeps the #537 height trim consistent with the one applied at init
+        /// </summary>
+        private void SetRdpResolution(uint w, uint h, bool focus = false, bool compensate = false)
         {
             if (w <= 0 || h <= 0) return;
 
@@ -1050,26 +1168,25 @@ namespace _1RM.View.Host.ProtocolHosts
             var newScaleFactor = _primaryScaleFactor;
             if (this._rdpSettings is { IsScaleFactorFollowSystem: false, ScaleFactorCustomValue: { } })
                 newScaleFactor = this._rdpSettings.ScaleFactorCustomValue ?? _primaryScaleFactor;
-            bool needUpdate = focus
-                         || _rdpClient?.DesktopWidth != w
-                         || _rdpClient?.DesktopHeight != h
-                         || newScaleFactor != _lastScaleFactor;
-            if (newScaleFactor != 100)
-            {
-                // in this case we allow 1pix error
-                needUpdate = focus
-                        || Math.Abs((int)(_rdpClient?.DesktopWidth ?? 0) - (int)w) > 1
-                        || Math.Abs((int)(_rdpClient?.DesktopHeight ?? 0) - (int)h) > 1
-                        || newScaleFactor != _lastScaleFactor;
-            }
-            SimpleLogHelper.Debug($@"SetRdpResolution needUpdate = {needUpdate}, UpdateSessionDisplaySettings, by: W = {_rdpClient?.DesktopWidth} -> {w}, H = {_rdpClient?.DesktopHeight} -> {h}, ScaleFactor = {_lastScaleFactor} -> {newScaleFactor}, focus = {focus}");
+            if (compensate)
+                h = ApplyScaleCompensation(w, h, _primaryScaleFactor, ColorAndBrushHelper.ColorIsTransparent(_rdpSettings.ColorHex));
+            bool needUpdate = focus || DiffersFromLastSent(_lastSentW, _lastSentH, _lastSentScale, w, h, newScaleFactor);
+            SimpleLogHelper.Debug($@"SetRdpResolution needUpdate = {needUpdate}, by: W = {_lastSentW} -> {w}, H = {_lastSentH} -> {h}, ScaleFactor = {_lastSentScale} -> {newScaleFactor}, focus = {focus}");
             if (needUpdate)
                 Execute.OnUIThreadSync(() =>
                 {
                     try
                     {
-                        _lastScaleFactor = newScaleFactor;
-                        _rdpClient?.UpdateSessionDisplaySettings(w, h, w, h, 0, newScaleFactor, 100);
+                        var client = _rdpClient;
+                        if (client == null) return;
+                        client.UpdateSessionDisplaySettings(w, h, w, h, 0, newScaleFactor, 100);
+                        _lastSentW = w;
+                        _lastSentH = h;
+                        _lastSentScale = newScaleFactor;
+                        _pendingConfirmW = w;
+                        _pendingConfirmH = h;
+                        _pendingDisplayChangeConfirmed = false;
+                        _lastSentTime = DateTime.Now;
                     }
                     catch (COMException)
                     {

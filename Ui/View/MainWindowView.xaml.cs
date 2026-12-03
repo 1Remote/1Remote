@@ -85,6 +85,9 @@ namespace _1RM.View
                     MaskLayerController.ShowMask(IoC.Get<RequestRatingViewModel>(), Vm);
                     return;
                 }
+                // fall back to the server list when hiding from the settings page
+                if (vm.ShowSetting)
+                    vm.ShowList(false);
                 vm.HideMe();
 #if DEBUG
                 App.Close();
@@ -137,6 +140,9 @@ namespace _1RM.View
                     return;
                 }
 #endif
+                // fall back to the server list when hiding from the settings page
+                if (Vm.ShowSetting)
+                    Vm.ShowList(false);
                 Vm.HideMe();
                 e.Cancel = true;
             }

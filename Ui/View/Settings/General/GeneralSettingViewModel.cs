@@ -162,6 +162,7 @@ namespace _1RM.View.Settings.General
                 if (SetAndNotifyIfChanged(ref _configurationService.General.TabWindowSetFocusToLocalDesktopOnMouseLeaveRdpWindow, value))
                 {
                     _configurationService.Save();
+                    IoC.Get<SessionControlService>().UpdateTabFocusWatchers();
                 }
             }
         }
