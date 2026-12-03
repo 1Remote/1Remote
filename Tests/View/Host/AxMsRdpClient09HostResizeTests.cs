@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Reflection;
 using _1RM.View.Host.ProtocolHosts;
 using Xunit;
@@ -24,10 +24,10 @@ namespace Tests.View.Host
             return (bool)method.Invoke(null, new object[] { hostActualWidth, hostActualHeight });
         }
 
-        private static string DecideLoginTick(uint lastSentW, uint lastSentH, bool pendingConfirmed, uint nw, uint nh, int forceTicksLeft, double msSinceLastSend, int pingPongCount, uint scalePercent)
+        private static string DecideLoginTick(uint lastSentW, uint lastSentH, bool pendingConfirmed, uint nw, uint nh, int forceTicksLeft, int nudgesLeft, double msSinceLastSend, int pingPongCount, uint scalePercent)
         {
             var method = GetPrivateStaticMethod("DecideLoginTick");
-            return (string)method.Invoke(null, new object[] { lastSentW, lastSentH, pendingConfirmed, nw, nh, forceTicksLeft, msSinceLastSend, pingPongCount, scalePercent });
+            return (string)method.Invoke(null, new object[] { lastSentW, lastSentH, pendingConfirmed, nw, nh, forceTicksLeft, nudgesLeft, msSinceLastSend, pingPongCount, scalePercent });
         }
 
         private static uint ApplyScaleCompensation(uint width, uint height, uint scalePercent, bool transparentColor)
@@ -183,104 +183,93 @@ namespace Tests.View.Host
         }
 
         [Fact]
-        public void DecideLoginTick_ForcesAResend_WhileForceTicksRemain_EvenIfTheSizeWasAlreadySent()
+        public void DecideLoginTick_ForcesAResend_WhileForceTicksRemain()
         {
-            Assert.Equal("Force", DecideLoginTick(1920, 1002, false, 1920, 1002, 20, 800, 0, 150));
+            Assert.Equal("Force", DecideLoginTick(1920, 1002, false, 1920, 1002, 20, 10, 800, 0, 150));
         }
 
         [Fact]
         public void DecideLoginTick_StopsForcing_OnceTheSessionConfirmed_TheAppliedSize()
         {
-            Assert.Equal("Aligned", DecideLoginTick(796, 566, true, 796, 566, 15, 300, 0, 150));
+            Assert.Equal("Aligned", DecideLoginTick(796, 566, true, 796, 566, 15, 10, 300, 0, 150));
         }
 
         [Fact]
-        public void DecideLoginTick_StopsForcing_WhenNoForceTicksRemain()
+        public void DecideLoginTick_Nudges_AfterForceTicksRunOut_AndTheSecondHasPassed()
         {
-            Assert.Equal("Nudge", DecideLoginTick(1920, 1002, false, 1920, 1002, 0, 1500, 0, 150));
-            Assert.Equal("Wait", DecideLoginTick(1920, 1002, false, 1920, 1002, 0, 500, 0, 150));
+            Assert.Equal("Nudge", DecideLoginTick(1920, 1002, false, 1920, 1002, 0, 10, 1500, 0, 150));
+            Assert.Equal("Wait", DecideLoginTick(1920, 1002, false, 1920, 1002, 0, 10, 500, 0, 150));
         }
 
         [Fact]
         public void DecideLoginTick_Nudges_Again_OnlyAfterOneSecondSinceTheLastSend()
         {
-            Assert.Equal("Nudge", DecideLoginTick(1300, 744, false, 1300, 744, 0, 1000, 0, 150));
-            Assert.Equal("Wait", DecideLoginTick(1300, 744, false, 1300, 744, 0, 999, 0, 150));
+            Assert.Equal("Nudge", DecideLoginTick(1300, 744, false, 1300, 744, 0, 10, 1000, 0, 150));
+            Assert.Equal("Wait", DecideLoginTick(1300, 744, false, 1300, 744, 0, 10, 999, 0, 150));
         }
 
         [Fact]
-        public void DecideLoginTick_IsAligned_OnlyWhenTheSizeMatchesAndTheSessionConfirmedIt()
+        public void DecideLoginTick_IsAligned_WhenTheSizeMatchesAndTheSessionConfirmedIt()
         {
-            Assert.Equal("Aligned", DecideLoginTick(1920, 1002, true, 1920, 1002, 0, 500, 0, 150));
+            Assert.Equal("Aligned", DecideLoginTick(1920, 1002, true, 1920, 1002, 0, 10, 500, 0, 150));
         }
 
         [Fact]
-        public void DecideLoginTick_IsNeverAligned_WhenTheSessionHasNotConfirmed_AMatchingSize()
+        public void DecideLoginTick_Aligns_WhenTheNudgeBudgetIsSpent_EvenWithoutConfirmation()
         {
-            Assert.Equal("Nudge", DecideLoginTick(1920, 1002, false, 1920, 1002, 0, 2000, 0, 150));
-            Assert.Equal("Wait", DecideLoginTick(1920, 1002, false, 1920, 1002, 0, 100, 0, 150));
-        }
-
-        [Fact]
-        public void DecideLoginTick_WantsResize_WhenTheControlSizeDiffersFromTheSentSize()
-        {
-            Assert.Equal("Resize", DecideLoginTick(796, 566, true, 1920, 1002, 0, 100, 0, 150));
-            Assert.Equal("Resize", DecideLoginTick(796, 566, false, 1920, 1002, 10, 100, 0, 150));
+            // a matching send already kicked the session; once the budget is spent the session
+            // is at this size (or cannot be moved) and watching longer only flickers the desktop
+            Assert.Equal("Aligned", DecideLoginTick(1429, 810, false, 1429, 810, 0, 0, 100, 0, 125));
+            Assert.Equal("Aligned", DecideLoginTick(1429, 810, false, 1429, 810, 0, 0, 8000, 0, 125));
         }
 
         [Fact]
         public void DecideLoginTick_Clamps_WhenTheSessionKeepsReportingTheSameUnmatchedSize()
         {
-            Assert.Equal("ClampStop", DecideLoginTick(1050, 1078, true, 1920, 1078, 0, 100, 5, 150));
+            Assert.Equal("ClampStop", DecideLoginTick(1050, 1078, true, 1920, 1078, 0, 10, 100, 5, 150));
         }
 
         [Fact]
-        public void DecideLoginTick_ClampWinsOverForceAndResize_WhenTheCountHitsTheLimit()
+        public void DecideLoginTick_ClampWinsOverForceNudgeAndResize_WhenTheCountHitsTheLimit()
         {
-            Assert.Equal("ClampStop", DecideLoginTick(1050, 1078, false, 1920, 1078, 20, 100, 5, 150));
+            Assert.Equal("ClampStop", DecideLoginTick(1050, 1078, false, 1920, 1078, 20, 10, 100, 5, 150));
         }
 
         [Fact]
         public void DecideLoginTick_DoesNotClamp_BelowTheCountLimit()
         {
-            Assert.Equal("Resize", DecideLoginTick(1050, 1078, true, 1920, 1078, 0, 100, 4, 150));
+            Assert.Equal("Resize", DecideLoginTick(1050, 1078, true, 1920, 1078, 0, 10, 100, 4, 150));
         }
 
         [Fact]
         public void DecideLoginTick_175PercentOscillation_IsAbsorbedByTheBand_InsteadOfResending()
         {
             // 175%: layout jitter flips the control readout between 1655 and 1657 (band = 2)
-            Assert.Equal("Aligned", DecideLoginTick(1657, 1655, true, 1655, 1655, 0, 300, 0, 175));
-            Assert.Equal("Force", DecideLoginTick(1657, 1655, false, 1655, 1655, 10, 300, 0, 175));
-            Assert.Equal("Nudge", DecideLoginTick(1657, 1655, false, 1655, 1655, 0, 3000, 0, 175));
+            Assert.Equal("Aligned", DecideLoginTick(1657, 1655, true, 1655, 1655, 0, 10, 300, 0, 175));
+            Assert.Equal("Force", DecideLoginTick(1657, 1655, false, 1655, 1655, 10, 10, 300, 0, 175));
+            Assert.Equal("Nudge", DecideLoginTick(1657, 1655, false, 1655, 1655, 0, 10, 3000, 0, 175));
         }
 
         [Fact]
         public void DecideLoginTick_200Percent_BandOfThree_CoversTheSameJitter_ButNotARealChange()
         {
-            Assert.Equal("Force", DecideLoginTick(1655, 1657, false, 1657, 1657, 10, 300, 0, 200));
-            Assert.Equal("Force", DecideLoginTick(1655, 1658, false, 1657, 1657, 10, 300, 0, 200));
-            Assert.Equal("Resize", DecideLoginTick(1653, 1657, false, 1657, 1657, 10, 300, 0, 200));
+            Assert.Equal("Force", DecideLoginTick(1655, 1657, false, 1657, 1657, 10, 10, 300, 0, 200));
+            Assert.Equal("Force", DecideLoginTick(1655, 1658, false, 1657, 1657, 10, 10, 300, 0, 200));
+            Assert.Equal("Resize", DecideLoginTick(1653, 1657, false, 1657, 1657, 10, 10, 300, 0, 200));
         }
 
         [Fact]
         public void DecideLoginTick_BandBoundary_AtTheLimit_IsAbsorbed_OneOverIt_Resizes()
         {
-            Assert.Equal("Force", DecideLoginTick(1000, 998, false, 1000, 1000, 10, 300, 0, 150));
-            Assert.Equal("Resize", DecideLoginTick(1000, 997, false, 1000, 1000, 10, 300, 0, 150));
+            Assert.Equal("Force", DecideLoginTick(1000, 998, false, 1000, 1000, 10, 10, 300, 0, 150));
+            Assert.Equal("Resize", DecideLoginTick(1000, 997, false, 1000, 1000, 10, 10, 300, 0, 150));
         }
 
         [Fact]
-        public void DecideLoginTick_AlignsAfterEightSilentSeconds_WhenTheSessionNeverConfirms()
+        public void DecideLoginTick_KeepsForcingOrNudging_InsideTheBudgetWindow()
         {
-            Assert.Equal("Aligned", DecideLoginTick(1429, 810, false, 1429, 810, 0, 8000, 0, 125));
-            Assert.Equal("Nudge", DecideLoginTick(1429, 810, false, 1429, 810, 0, 7999, 0, 125));
-        }
-
-        [Fact]
-        public void DecideLoginTick_KeepsForcing_InsideTheSilenceWindow()
-        {
-            Assert.Equal("Force", DecideLoginTick(1429, 810, false, 1429, 810, 10, 3000, 0, 125));
+            Assert.Equal("Force", DecideLoginTick(1429, 810, false, 1429, 810, 10, 10, 3000, 0, 125));
+            Assert.Equal("Nudge", DecideLoginTick(1429, 810, false, 1429, 810, 0, 10, 3000, 0, 125));
         }
     }
 }

@@ -156,7 +156,7 @@ namespace _1RM.View.Host.ProtocolHosts
                         // a fullscreen session talks in raw screen pixels, the window trim does not apply there
                         var expectedH = ExpectedSessionHeight(_rdpClient?.FullScreen == true, nw, nh, _primaryScaleFactor, ColorAndBrushHelper.ColorIsTransparent(_rdpSettings.ColorHex));
                         var msSinceSend = (DateTime.Now - _lastSentTime).TotalMilliseconds;
-                        switch (DecideLoginTick(_lastSentW, _lastSentH, _pendingDisplayChangeConfirmed, nw, expectedH, _forcedResendAfterLogin, msSinceSend, _pingPongCount, _primaryScaleFactor))
+                        switch (DecideLoginTick(_lastSentW, _lastSentH, _pendingDisplayChangeConfirmed, nw, expectedH, _forcedResendAfterLogin, _nudgesAfterLogin, msSinceSend, _pingPongCount, _primaryScaleFactor))
                         {
                             case nameof(LoginTickAction.Force):
                                 // the session can silently drop a display change right after login, resend unconditionally
@@ -166,6 +166,7 @@ namespace _1RM.View.Host.ProtocolHosts
                                 break;
                             case nameof(LoginTickAction.Nudge):
                                 // sent but the session has not applied it yet: nudge it again once per second
+                                _nudgesAfterLogin--;
                                 SetRdpResolution(nw, expectedH, true);
                                 aligned = false;
                                 break;
@@ -854,6 +855,7 @@ namespace _1RM.View.Host.ProtocolHosts
                 _loginResizeTimer?.Stop();
                 _flagHasConnected = false;
                 _forcedResendAfterLogin = 0;
+                _nudgesAfterLogin = 0;
                 // an in-flight tick can still restart the timer via _lastLoginTime in its finally,
                 // so the reset must cover it too
                 _lastLoginTime = DateTime.MinValue;
@@ -1152,6 +1154,10 @@ namespace _1RM.View.Host.ProtocolHosts
         /// </summary>
         private int _forcedResendAfterLogin = 0;
         /// <summary>
+        /// nudges left after the force burst, one per second; spent means the session is at this size
+        /// </summary>
+        private int _nudgesAfterLogin = 0;
+        /// <summary>
         /// the size we asked the session to apply, waiting for its confirmation event
         /// </summary>
         private uint _pendingConfirmW = 0;
@@ -1219,9 +1225,8 @@ namespace _1RM.View.Host.ProtocolHosts
                     }
                     catch (COMException e)
                     {
-                        // the session refused the send without an event, count it for the clamp brake
-                        _pingPongCount++;
-                        SimpleLogHelper.DebugWarning($"RDP Host: UpdateSessionDisplaySettings failed ({e.ErrorCode:X8}), clamp count = {_pingPongCount}");
+                        // a refused send is not a clamp: the one-minute watch window bounds the retries
+                        SimpleLogHelper.DebugWarning($"RDP Host: UpdateSessionDisplaySettings failed ({e.ErrorCode:X8})");
                     }
                     catch (Exception e)
                     {

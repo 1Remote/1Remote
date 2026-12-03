@@ -68,9 +68,9 @@ namespace _1RM.View.Host.ProtocolHosts
 
         // every login-watch tick decision in one place: the clamp brake wins over everything,
         // a size difference beyond the scale-aware band comes next, a session confirmation stops
-        // all resends (the session flickers on every applied change), an unconfirmed send falls
-        // back to aligned after 8 silent seconds, unconfirmed nudge at most once per second
-        private static string DecideLoginTick(uint lastSentW, uint lastSentH, bool pendingConfirmed, uint nw, uint nh, int forceTicksLeft, double msSinceLastSend, int pingPongCount, uint scalePercent)
+        // all resends (the session flickers on every applied change); the force and nudge budgets
+        // bound the total watch length, and once both are spent the session is at this size
+        private static string DecideLoginTick(uint lastSentW, uint lastSentH, bool pendingConfirmed, uint nw, uint nh, int forceTicksLeft, int nudgesLeft, double msSinceLastSend, int pingPongCount, uint scalePercent)
         {
             // jitter amplitude scales with the dpi multiplier: layout sub-dip jitter times scale/100
             // plus the double-rounding synthesis, so the band must scale with it
@@ -83,13 +83,14 @@ namespace _1RM.View.Host.ProtocolHosts
                 return nameof(LoginTickAction.Resize);
             if (pendingConfirmed)
                 return nameof(LoginTickAction.Aligned);
-            // a matching send already kicked the session; if it stayed silent for 8 seconds it is
-            // already at this size and there is nothing left to wait for
-            if (msSinceLastSend >= 8000)
-                return nameof(LoginTickAction.Aligned);
             if (forceTicksLeft > 0)
                 return nameof(LoginTickAction.Force);
-            return msSinceLastSend >= 1000 ? nameof(LoginTickAction.Nudge) : nameof(LoginTickAction.Wait);
+            if (nudgesLeft > 0 && msSinceLastSend >= 1000)
+                return nameof(LoginTickAction.Nudge);
+            if (nudgesLeft > 0)
+                return nameof(LoginTickAction.Wait);
+            // both budgets spent: the session is at this size (or cannot be moved), stop watching
+            return nameof(LoginTickAction.Aligned);
         }
 
         // the #537 scrollbar workaround trims a couple of pixels off the session height on 150%/175%,
@@ -459,6 +460,8 @@ namespace _1RM.View.Host.ProtocolHosts
             _loginCompleted = true;
             // ~7s of forced resends covers slow sessions that silently drop the first display change
             _forcedResendAfterLogin = 20;
+            // then up to ten one-per-second nudges; spent means stop watching
+            _nudgesAfterLogin = 10;
             _loginResizeTimer.Interval = 800;
             _loginResizeTimer.Start();
             ReSizeRdpToControlSize();
