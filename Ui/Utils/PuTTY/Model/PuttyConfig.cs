@@ -84,6 +84,7 @@ namespace _1RM.Utils.PuTTY.Model
                 var overWrite = Read(overwritePath!);
                 foreach (var item in overWrite)
                 {
+                    UnescapeKittyValue(item);
                     if (Options.Any(x => string.Equals(x.Key, item.Key, StringComparison.CurrentCultureIgnoreCase)))
                     {
                         var oldItem = Options.First(x => string.Equals(x.Key, item.Key, StringComparison.CurrentCultureIgnoreCase));
@@ -96,6 +97,32 @@ namespace _1RM.Utils.PuTTY.Model
                     }
                 }
             }
+        }
+
+        // kitty session files percent-escape values, but putty reads these keys raw from the registry
+        private static readonly string[] KeysToUnescape = { "PortForwardings", "LineCodePage" };
+
+        // decode only when % is followed by two hex digits, keep every other text as is
+        private static void UnescapeKittyValue(PuttyConfigKeyValuePair item)
+        {
+            if (item.ValueKind != RegistryValueKind.String || item.Value is not string value) return;
+            if (KeysToUnescape.Any(k => string.Equals(k, item.Key, StringComparison.OrdinalIgnoreCase)) == false) return;
+            if (value.IndexOf('%') < 0) return;
+            var sb = new System.Text.StringBuilder(value.Length);
+            for (var i = 0; i < value.Length; i++)
+            {
+                if (value[i] == '%' && i + 2 < value.Length
+                    && Uri.IsHexDigit(value[i + 1]) && Uri.IsHexDigit(value[i + 2]))
+                {
+                    sb.Append((char)Convert.ToInt32(value.Substring(i + 1, 2), 16));
+                    i += 2;
+                }
+                else
+                {
+                    sb.Append(value[i]);
+                }
+            }
+            item.Value = sb.ToString();
         }
 
         private void InitDefault()
@@ -111,7 +138,7 @@ namespace _1RM.Utils.PuTTY.Model
             Set(EnumConfigKey.ProxyHost, "proxy");
             Set(EnumConfigKey.ProxyUsername, "");
             Set(EnumConfigKey.ProxyPassword, "");
-            Set(EnumConfigKey.ProxyTelnetCommand, "connect%20%25host%20%25port%5Cn");
+            Set(EnumConfigKey.ProxyTelnetCommand, "connect %host %port\\n");
             Set(EnumConfigKey.Environment, "");
             Set(EnumConfigKey.UserName, "");
             Set(EnumConfigKey.LocalUserName, "");

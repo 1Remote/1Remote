@@ -225,18 +225,10 @@ namespace _1RM.Model.ProtocolRunner.Default
             set => SetAndNotifyIfChanged(ref _lineCodePage, value);
         }
 
-        public string GetLineCodePageForIni()
+        // putty registry stores this value raw, no escaping is needed
+        public string GetLineCodePage()
         {
-            //    { "UTF-8", "UTF-8" },
-            //    { "ISO-8859-1:1998 (Latin-1, West Europe)", "ISO-8859-1%3A1998%20(Latin-1,%20West%20Europe)" },
-            //    { "ISO-8859-5:1999 (Latin/Cyrillic)", "ISO-8859-5%3A1999%20(Latin%2FCyrillic)" },
-            //    { "ISO-8859-15:1999 (Latin-9, \"euro\")", "ISO-8859-15%3A1999%20(Latin-9,%20%22euro%22)" },
-            //    { "CP437", "CP437" },
-            return _lineCodePage.Trim()
-                .Replace(" ", "%20")
-                .Replace("\"", "%22")
-                .Replace("/", "%2F")
-                .Replace(":", "%3A");
+            return _lineCodePage.Trim();
         }
 
         private string _puttyExePath = "";
@@ -441,7 +433,7 @@ exec $SHELL # to keep putty alive
 
             // create session config
             var puttyOption = new PuttyConfig(sessionId);
-            puttyOption.Set(EnumConfigKey.LineCodePage, puttyRunner.GetLineCodePageForIni());
+            puttyOption.Set(EnumConfigKey.LineCodePage, puttyRunner.GetLineCodePage());
             puttyOption.ApplyOverwriteSession(iPuttyConnectable.ExternalSessionConfigPath);
 
             if (iPuttyConnectable is SSH server)
