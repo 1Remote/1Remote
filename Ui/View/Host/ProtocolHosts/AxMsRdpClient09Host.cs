@@ -458,13 +458,18 @@ namespace _1RM.View.Host.ProtocolHosts
             // the session display may only be touched after the login is done, touching it earlier breaks the negotiation
             _lastLoginTime = DateTime.Now;
             _loginCompleted = true;
-            // ~7s of forced resends covers slow sessions that silently drop the first display change
-            _forcedResendAfterLogin = 20;
-            // then up to ten one-per-second nudges; spent means stop watching
-            _nudgesAfterLogin = 10;
-            _loginResizeTimer.Interval = 800;
-            _loginResizeTimer.Start();
-            ReSizeRdpToControlSize();
+            // the login watch only serves AutoResize: other modes never follow the window, running it
+            // would just spin ticks until the one-minute cap with the resize guard blocking every send
+            if (_rdpSettings.RdpWindowResizeMode is null or ERdpWindowResizeMode.AutoResize)
+            {
+                // ~7s of forced resends covers slow sessions that silently drop the first display change
+                _forcedResendAfterLogin = 20;
+                // then up to ten one-per-second nudges; spent means stop watching
+                _nudgesAfterLogin = 10;
+                _loginResizeTimer.Interval = 800;
+                _loginResizeTimer.Start();
+                ReSizeRdpToControlSize();
+            }
             //_resizeEndTimer?.Start();
             //Task.Factory.StartNew(() =>
             //{

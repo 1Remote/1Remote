@@ -243,6 +243,9 @@ namespace _1RM.View.Host.ProtocolHosts
         {
             // only reconnects are blocked here, this method still releases the control
             _isDisposed = true;
+            // unconditional and idempotent: after the timers are disposed, any late SizeChanged
+            // or Elapsed must not touch them again (the 3s fallback path skips the normal teardown)
+            ParentWindowResize_StopWatch();
             if (_rdpClient != null && (Status == ProtocolHostStatus.Connecting || Status == ProtocolHostStatus.Connected))
             {
                 // a second Disconnect() on the disconnecting control fails, and must not end in a direct dispose either
@@ -1008,9 +1011,11 @@ namespace _1RM.View.Host.ProtocolHosts
         private uint _previousHeight = 0;
         private void WindowSizeChanged(object sender, SizeChangedEventArgs e)
         {
+            if (_isDisposed)
+                return;
             if (ParentWindow?.WindowState != WindowState.Minimized
                 && _canAutoResizeByWindowSizeChanged
-                && this._rdpSettings.RdpWindowResizeMode == ERdpWindowResizeMode.AutoResize)
+                && this._rdpSettings.RdpWindowResizeMode is null or ERdpWindowResizeMode.AutoResize)
             {
                 // start a timer to resize RDP after 500ms
                 var nw = (uint)e.NewSize.Width;
@@ -1090,7 +1095,7 @@ namespace _1RM.View.Host.ProtocolHosts
                 || Status != ProtocolHostStatus.Connected
                 || !_loginCompleted
                 || _rdpClient?.FullScreen != false
-                || _rdpSettings.RdpWindowResizeMode != ERdpWindowResizeMode.AutoResize) return;
+                || _rdpSettings.RdpWindowResizeMode is not null and not ERdpWindowResizeMode.AutoResize) return;
 
             lock (_resizeRunningLocker)
             {
