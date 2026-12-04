@@ -450,8 +450,8 @@ namespace _1RM.View.Host.ProtocolHosts
 
             #region Redirect
 
-            // purpose is not clear
-            ((IMsRdpClientNonScriptable3)_rdpClient.GetOcx()).RedirectDynamicDrives = true; // Specifies or retrieves whether dynamically attached Plug and Play (PnP) drives that are enumerated while in a session are available for redirection. https://docs.microsoft.com/en-us/windows/win32/termserv/imsrdpclientnonscriptable3-redirectdynamicdrives
+            // open the dynamic drive channel only when drives or the device plugin is wanted, so a pre-rdp10 ocx, which cannot suppress drives per-drive, still honors the drives-off setting
+            ((IMsRdpClientNonScriptable3)_rdpClient.GetOcx()).RedirectDynamicDrives = _rdpSettings.EnableDiskDrives == true || _rdpSettings.EnableRedirectDrivesPlugIn == true; // Specifies or retrieves whether dynamically attached Plug and Play (PnP) drives that are enumerated while in a session are available for redirection. https://docs.microsoft.com/en-us/windows/win32/termserv/imsrdpclientnonscriptable3-redirectdynamicdrives
 
             if (_rdpSettings.EnableDiskDrives == true || _rdpSettings.EnableRedirectDrivesPlugIn == true)
             {
@@ -467,11 +467,17 @@ namespace _1RM.View.Host.ProtocolHosts
             // disable local disk
             if (_rdpSettings.EnableDiskDrives == false)
             {
-                var ocx = (MSTSCLib.IMsRdpClientNonScriptable7)_rdpClient.GetOcx();
-                ocx.DriveCollection.RescanDrives(false);
-                for (int i = 0; i < ocx.DriveCollection.DriveCount; i++)
+                // the drive collection exists on the rdp10 ocx only, hard-casting killed the whole init on older clients like server 2012 r2
+                var ocx = _rdpClient.GetOcx() as MSTSCLib.IMsRdpClientNonScriptable7;
+                if (ocx == null)
+                    SimpleLogHelper.Debug("RDP Host: no IMsRdpClientNonScriptable7 on this ocx, skip the per-drive suppression");
+                else
                 {
-                    ocx.DriveCollection.DriveByIndex[(uint)i].RedirectionState = false;
+                    ocx.DriveCollection.RescanDrives(false);
+                    for (int i = 0; i < ocx.DriveCollection.DriveCount; i++)
+                    {
+                        ocx.DriveCollection.DriveByIndex[(uint)i].RedirectionState = false;
+                    }
                 }
             }
 
@@ -887,6 +893,8 @@ namespace _1RM.View.Host.ProtocolHosts
             }
             catch (Exception e)
             {
+                // the message box is hidden again once the session connects, so the log must keep the exception
+                SimpleLogHelper.Error(e);
                 GridMessageBox.Visibility = Visibility.Visible;
                 TbMessageTitle.Visibility = Visibility.Collapsed;
                 ShowMessage(e.Message);
