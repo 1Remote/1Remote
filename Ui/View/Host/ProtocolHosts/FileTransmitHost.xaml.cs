@@ -142,6 +142,9 @@ namespace _1RM.View.Host.ProtocolHosts
         {
             Execute.OnUIThreadSync(() =>
             {
+                // do not steal the focus from a child control like the address bar textbox
+                if (IsKeyboardFocusWithin && !ReferenceEquals(Keyboard.FocusedElement, this))
+                    return;
                 TvFileList.Focus();
             });
         }
