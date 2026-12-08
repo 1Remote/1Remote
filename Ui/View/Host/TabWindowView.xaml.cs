@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Threading;
 using _1RM.Service;
 using _1RM.Service.Locality;
 using _1RM.Utils;
@@ -49,6 +50,16 @@ namespace _1RM.View.Host
             this.WindowStyle = WindowStyle.SingleBorderWindow;
 
             Focusable = true;
+            // the shell may create the taskbar button before our first WM_SETICON lands
+            // and re-fetch the icon via WM_GETICON, which AdditionalWndProc answers as "no icon",
+            // so after each show, resend the current icon once the button had time to appear
+            this.IsVisibleChanged += (_, args) =>
+            {
+                if ((bool)args.NewValue! == true)
+                {
+                    StartIconReassertTimer();
+                }
+            };
             this.Loaded += (_, _) =>
             {
                 if (!IsCreatedByDragDetach)
@@ -118,6 +129,8 @@ namespace _1RM.View.Host
 
                 Closed += (_, _) =>
                 {
+                    _iconReassertTimer?.Stop();
+                    _iconReassertTimer = null;
                     _hwndSource?.RemoveHook(_wndProcHook);
                     TimerDispose();
                     ForegroundWinEventDispose();
@@ -152,6 +165,42 @@ namespace _1RM.View.Host
                     this.WindowState = IoC.Get<LocalityService>().TabWindowState;
                 }
             };
+        }
+
+        private DispatcherTimer? _iconReassertTimer;
+        private int _iconReassertRemaining;
+
+        private void StartIconReassertTimer()
+        {
+            if (_iconReassertTimer == null)
+            {
+                _iconReassertTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(800), DispatcherPriority.Background,
+                    (_, _) =>
+                    {
+                        ReassertWindowIcon();
+                        // a later second shot covers a slow shell that created the taskbar button late
+                        if (--_iconReassertRemaining <= 0)
+                        {
+                            _iconReassertTimer?.Stop();
+                        }
+                        else
+                        {
+                            _iconReassertTimer!.Interval = TimeSpan.FromSeconds(2);
+                        }
+                    }, Dispatcher);
+            }
+            _iconReassertRemaining = 2;
+            _iconReassertTimer.Stop();
+            _iconReassertTimer.Interval = TimeSpan.FromMilliseconds(800);
+            _iconReassertTimer.Start();
+        }
+
+        private void ReassertWindowIcon()
+        {
+            var icon = this.Icon;
+            if (icon == null) return;
+            // assigning a clone instead of the same instance forces WPF to resend WM_SETICON
+            this.Icon = icon.Clone();
         }
 
         private IntPtr AdditionalWndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
