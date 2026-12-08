@@ -82,18 +82,15 @@ namespace _1RM.View.Host.ProtocolHosts
                 var array = e.Data.GetData(DataFormats.FileDrop) as System.Array;
                 if (array == null)
                     return;
-                var list = new List<string>();
+                var paths = new List<string>();
                 foreach (var o in array)
                 {
-                    var fileName = o.ToString();
-                    if (System.IO.File.Exists(fileName))
-                        list.Add(fileName);
-                    else if (System.IO.Directory.Exists(fileName))
-                    {
-                        var files = System.IO.Directory.GetFiles(fileName, "*", System.IO.SearchOption.AllDirectories);
-                        list.AddRange(files);
-                    }
+                    var fileName = o?.ToString();
+                    if (!string.IsNullOrEmpty(fileName))
+                        paths.Add(fileName);
                 }
+                // keep folders as they are, TransmitTask expands them recursively
+                var list = VmFileTransmitHost.GetUploadablePaths(paths);
 
                 if (list.Count == 0)
                     return;

@@ -1032,6 +1032,23 @@ namespace _1RM.View.Host.ProtocolHosts
         }
 
         /// <summary>
+        /// keeps dropped files and folders as they are, TransmitTask expands folders recursively.
+        /// </summary>
+        /// <param name="paths">Local paths got from a drop event or the clipboard.</param>
+        public static List<string> GetUploadablePaths(IEnumerable<string> paths)
+        {
+            var list = new List<string>();
+            foreach (var p in paths)
+            {
+                if (string.IsNullOrEmpty(p))
+                    continue;
+                if (File.Exists(p) || Directory.Exists(p))
+                    list.Add(p);
+            }
+            return list;
+        }
+
+        /// <summary>
         /// Creates and starts an upload task for local files and directories.
         /// </summary>
         /// <param name="filePathList">Local file or directory paths to upload.</param>
