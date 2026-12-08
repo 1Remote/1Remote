@@ -26,8 +26,13 @@ namespace Tests.View.Host
 
         private static string DecideLoginTick(uint lastSentW, uint lastSentH, bool pendingConfirmed, uint nw, uint nh, int forceTicksLeft, int nudgesLeft, double msSinceLastSend, int pingPongCount, uint scalePercent)
         {
+            return DecideLoginTick(lastSentW, lastSentH, pendingConfirmed, nw, nh, forceTicksLeft, nudgesLeft, msSinceLastSend, pingPongCount, scalePercent, sessionReportedSize: false);
+        }
+
+        private static string DecideLoginTick(uint lastSentW, uint lastSentH, bool pendingConfirmed, uint nw, uint nh, int forceTicksLeft, int nudgesLeft, double msSinceLastSend, int pingPongCount, uint scalePercent, bool sessionReportedSize)
+        {
             var method = GetPrivateStaticMethod("DecideLoginTick");
-            return (string)method.Invoke(null, new object[] { lastSentW, lastSentH, pendingConfirmed, nw, nh, forceTicksLeft, nudgesLeft, msSinceLastSend, pingPongCount, scalePercent });
+            return (string)method.Invoke(null, new object[] { lastSentW, lastSentH, pendingConfirmed, nw, nh, forceTicksLeft, nudgesLeft, msSinceLastSend, pingPongCount, scalePercent, sessionReportedSize });
         }
 
         private static uint ApplyScaleCompensation(uint width, uint height, uint scalePercent, bool transparentColor)
@@ -270,6 +275,34 @@ namespace Tests.View.Host
         {
             Assert.Equal("Force", DecideLoginTick(1429, 810, false, 1429, 810, 10, 10, 3000, 0, 125));
             Assert.Equal("Nudge", DecideLoginTick(1429, 810, false, 1429, 810, 0, 10, 3000, 0, 125));
+        }
+
+        [Fact]
+        public void DecideLoginTick_TrustsAnAlignedSize_OnceTheSessionHasReportedASize()
+        {
+            // a session that reported its size answers on the display channel, so an aligned
+            // size is the applied one; the blind resend burst would only flicker the desktop
+            Assert.Equal("Aligned", DecideLoginTick(1203, 749, false, 1203, 749, 20, 10, 300, 0, 100, sessionReportedSize: true));
+        }
+
+        [Fact]
+        public void DecideLoginTick_StillResizes_WhenTheSizeDiffers_EvenIfTheSessionReportedASize()
+        {
+            Assert.Equal("Resize", DecideLoginTick(1203, 749, false, 1920, 1002, 20, 10, 300, 0, 100, sessionReportedSize: true));
+        }
+
+        [Fact]
+        public void DecideLoginTick_ClampStillWins_WhenTheSessionReportedASize()
+        {
+            Assert.Equal("ClampStop", DecideLoginTick(1050, 1078, false, 1920, 1078, 20, 10, 100, 5, 150, sessionReportedSize: true));
+        }
+
+        [Fact]
+        public void DecideLoginTick_KeepsTheBlindResend_WhenTheSessionNeverReportedASize()
+        {
+            // a silent session may have dropped the change, the burst stays its only lever
+            Assert.Equal("Force", DecideLoginTick(1203, 749, false, 1203, 749, 20, 10, 300, 0, 100, sessionReportedSize: false));
+            Assert.Equal("Nudge", DecideLoginTick(1203, 749, false, 1203, 749, 0, 10, 3000, 0, 100, sessionReportedSize: false));
         }
     }
 }

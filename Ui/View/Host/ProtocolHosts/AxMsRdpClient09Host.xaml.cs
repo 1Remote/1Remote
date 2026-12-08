@@ -156,7 +156,7 @@ namespace _1RM.View.Host.ProtocolHosts
                         // a fullscreen session talks in raw screen pixels, the window trim does not apply there
                         var expectedH = ExpectedSessionHeight(_rdpClient?.FullScreen == true, nw, nh, _primaryScaleFactor, ColorAndBrushHelper.ColorIsTransparent(_rdpSettings.ColorHex));
                         var msSinceSend = (DateTime.Now - _lastSentTime).TotalMilliseconds;
-                        switch (DecideLoginTick(_lastSentW, _lastSentH, _pendingDisplayChangeConfirmed, nw, expectedH, _forcedResendAfterLogin, _nudgesAfterLogin, msSinceSend, _pingPongCount, _primaryScaleFactor))
+                        switch (DecideLoginTick(_lastSentW, _lastSentH, _pendingDisplayChangeConfirmed, nw, expectedH, _forcedResendAfterLogin, _nudgesAfterLogin, msSinceSend, _pingPongCount, _primaryScaleFactor, _hasSeenSessionSizeReport))
                         {
                             case nameof(LoginTickAction.Force):
                                 // the session can silently drop a display change right after login, resend unconditionally
@@ -874,6 +874,7 @@ namespace _1RM.View.Host.ProtocolHosts
                 _pendingConfirmW = 0;
                 _pendingConfirmH = 0;
                 _pendingDisplayChangeConfirmed = true;
+                _hasSeenSessionSizeReport = false;
                 _lastSentTime = DateTime.MinValue;
                 _lastAppliedW = 0;
                 _lastAppliedH = 0;
@@ -1179,6 +1180,10 @@ namespace _1RM.View.Host.ProtocolHosts
         /// true once the session reported applying the pending size
         /// </summary>
         private volatile bool _pendingDisplayChangeConfirmed = true;
+        /// <summary>
+        /// true once the session reported any size on the display channel, an aligned login tick may then stop the watch
+        /// </summary>
+        private volatile bool _hasSeenSessionSizeReport = false;
         /// <summary>
         /// when the last send went out, the nudge waits a second between tries
         /// </summary>

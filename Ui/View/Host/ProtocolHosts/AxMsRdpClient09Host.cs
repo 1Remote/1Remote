@@ -68,9 +68,10 @@ namespace _1RM.View.Host.ProtocolHosts
 
         // every login-watch tick decision in one place: the clamp brake wins over everything,
         // a size difference beyond the scale-aware band comes next, a session confirmation stops
-        // all resends (the session flickers on every applied change); the force and nudge budgets
-        // bound the total watch length, and once both are spent the session is at this size
-        private static string DecideLoginTick(uint lastSentW, uint lastSentH, bool pendingConfirmed, uint nw, uint nh, int forceTicksLeft, int nudgesLeft, double msSinceLastSend, int pingPongCount, uint scalePercent)
+        // all resends (the session flickers on every applied change), and a session that ever
+        // reported a size makes an aligned tick final for the same reason; the force and nudge
+        // budgets bound the total watch length, and once both are spent the session is at this size
+        private static string DecideLoginTick(uint lastSentW, uint lastSentH, bool pendingConfirmed, uint nw, uint nh, int forceTicksLeft, int nudgesLeft, double msSinceLastSend, int pingPongCount, uint scalePercent, bool sessionReportedSize)
         {
             // jitter amplitude scales with the dpi multiplier: layout sub-dip jitter times scale/100
             // plus the double-rounding synthesis, so the band must scale with it
@@ -82,6 +83,10 @@ namespace _1RM.View.Host.ProtocolHosts
             if (dw > band || dh > band)
                 return nameof(LoginTickAction.Resize);
             if (pendingConfirmed)
+                return nameof(LoginTickAction.Aligned);
+            // a session that ever reported a size answers on the display channel, so the aligned
+            // size is the applied one and the blind resend burst would only flicker the desktop
+            if (sessionReportedSize)
                 return nameof(LoginTickAction.Aligned);
             if (forceTicksLeft > 0)
                 return nameof(LoginTickAction.Force);
@@ -384,6 +389,7 @@ namespace _1RM.View.Host.ProtocolHosts
         {
             // fires when the session actually applied a display change, or when the size changed inside the session
             SimpleLogHelper.Debug($"RDP Host: OnRemoteDesktopSizeChange {e.width}x{e.height}");
+            _hasSeenSessionSizeReport = true;
             if (MatchesPendingConfirmation(_pendingConfirmW, _pendingConfirmH, e.width, e.height))
             {
                 _pingPongCount = 0;
