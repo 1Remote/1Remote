@@ -55,7 +55,8 @@ namespace _1RM.View.Host.ProtocolHosts
         public IntPtr ParentWindowHandle { get; private set; } = IntPtr.Zero;
 
         /// <summary>
-        /// a flag to id if ProtocolServer can open session successfully.
+        /// true once Status ever reached Connected, this base class never resets it.
+        /// 一旦 Status 到过 Connected 就为 true，本基类从不重置。
         /// </summary>
         public bool HasConnected = false;
 

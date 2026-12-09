@@ -37,10 +37,10 @@ namespace _1RM.View.Host.ProtocolHosts
             return canSwitchAddress ? ReconnectDecision.ProbeThenClose : ReconnectDecision.Close;
         }
 
-        // a size that was already sent to the session must never be sent again, whatever the control rounds it to
-        private static bool DiffersFromLastSent(uint lastSentW, uint lastSentH, uint lastSentScale, uint w, uint h, uint scale)
+        // a size the session already has or was already asked to apply must never be sent again
+        private static bool DiffersFromSessionSize(uint sessionSizeW, uint sessionSizeH, uint lastUpdateSessionDisplayScale, uint w, uint h, uint scale)
         {
-            return lastSentW != w || lastSentH != h || lastSentScale != scale;
+            return sessionSizeW != w || sessionSizeH != h || lastUpdateSessionDisplayScale != scale;
         }
 
         // the winforms host keeps ActualWidth 0 until its first wpf arrange, so any tiny value means the control has no real layout yet
@@ -50,9 +50,9 @@ namespace _1RM.View.Host.ProtocolHosts
         }
 
         // the session may report the applied size with a pixel of rounding, a wider gap means some other change
-        private static bool MatchesPendingConfirmation(uint pendingW, uint pendingH, int eventWidth, int eventHeight)
+        private static bool MatchesPendingConfirmation(uint sessionSizeW, uint sessionSizeH, int eventWidth, int eventHeight)
         {
-            return Math.Abs(eventWidth - (int)pendingW) <= 1 && Math.Abs(eventHeight - (int)pendingH) <= 1;
+            return Math.Abs(eventWidth - (int)sessionSizeW) <= 1 && Math.Abs(eventHeight - (int)sessionSizeH) <= 1;
         }
 
         // what one login-watch tick should do, decided by DecideLoginTick
@@ -71,28 +71,28 @@ namespace _1RM.View.Host.ProtocolHosts
         // all resends (the session flickers on every applied change), and a session that ever
         // reported a size makes an aligned tick final for the same reason; the force and nudge
         // budgets bound the total watch length, and once both are spent the session is at this size
-        private static string DecideLoginTick(uint lastSentW, uint lastSentH, bool pendingConfirmed, uint nw, uint nh, int forceTicksLeft, int nudgesLeft, double msSinceLastSend, int pingPongCount, uint scalePercent, bool sessionReportedSize)
+        private static string DecideLoginTick(uint sessionSizeW, uint sessionSizeH, bool isUpdateSessionDisplayAnswered, uint nw, uint nh, int forcedSendsLeft, int nudgedSendsLeft, double msSinceSent, int pingPongCount, uint scalePercent, bool sessionReportedSize)
         {
             // jitter amplitude scales with the dpi multiplier: layout sub-dip jitter times scale/100
             // plus the double-rounding synthesis, so the band must scale with it
             var band = scalePercent / 100 + 1;
-            int dw = Math.Abs((int)lastSentW - (int)nw);
-            int dh = Math.Abs((int)lastSentH - (int)nh);
+            int dw = Math.Abs((int)sessionSizeW - (int)nw);
+            int dh = Math.Abs((int)sessionSizeH - (int)nh);
             if (pingPongCount >= 5)
                 return nameof(LoginTickAction.ClampStop);
             if (dw > band || dh > band)
                 return nameof(LoginTickAction.Resize);
-            if (pendingConfirmed)
+            if (isUpdateSessionDisplayAnswered)
                 return nameof(LoginTickAction.Aligned);
             // a session that ever reported a size answers on the display channel, so the aligned
             // size is the applied one and the blind resend burst would only flicker the desktop
             if (sessionReportedSize)
                 return nameof(LoginTickAction.Aligned);
-            if (forceTicksLeft > 0)
+            if (forcedSendsLeft > 0)
                 return nameof(LoginTickAction.Force);
-            if (nudgesLeft > 0 && msSinceLastSend >= 1000)
+            if (nudgedSendsLeft > 0 && msSinceSent >= 1000)
                 return nameof(LoginTickAction.Nudge);
-            if (nudgesLeft > 0)
+            if (nudgedSendsLeft > 0)
                 return nameof(LoginTickAction.Wait);
             // both budgets spent: the session is at this size (or cannot be moved), stop watching
             return nameof(LoginTickAction.Aligned);
@@ -240,7 +240,15 @@ namespace _1RM.View.Host.ProtocolHosts
 
         #region event handler
 
+        /// <summary>
+        /// reconnect attempts used since the last connect, shown as (n/5) on the message bar, capped by MAX_RETRY_COUNT
+        /// 距上次连上已用的自动重连次数（上限 MAX_RETRY_COUNT），提示条上显示为 (n/5)
+        /// </summary>
         private int _retryCount = 0;
+        /// <summary>
+        /// the reconnect attempt cap
+        /// 自动重连次数上限
+        /// </summary>
         private const int MAX_RETRY_COUNT = 5;
         private void OnRdpClientDisconnected(object sender, IMsTscAxEvents_OnDisconnectedEvent e)
         {
@@ -255,7 +263,7 @@ namespace _1RM.View.Host.ProtocolHosts
                 _loginResizeTimer?.Stop();
                 ParentWindowResize_StopWatch();
 
-                if (_disposeAfterDisconnect)
+                if (_disposeWaitingDisconnect)
                 {
                     // Dispose() asked for this disconnect: the control is idle now, release it here like the cases below
                     SimpleLogHelper.Debug("RDP Host: OnDisconnected while disposing");
@@ -318,7 +326,7 @@ namespace _1RM.View.Host.ProtocolHosts
                         {
                             // a cancel of the control's screen lands here too
                             // retry only for an alternate host, never for the same one again
-                            var decision = DecideAfterDisconnect(e.discReason, controlAutoReconnectInProgress, _flagHasEverConnected, CanSwitchAddress);
+                            var decision = DecideAfterDisconnect(e.discReason, controlAutoReconnectInProgress, _everConnected, CanSwitchAddress);
                             if (decision == ReconnectDecision.Close)
                             {
                                 // the user gave up, so end the session instead of retrying again
@@ -339,7 +347,7 @@ namespace _1RM.View.Host.ProtocolHosts
                         // We try reconnecting.
                         RdpHost.Visibility = Visibility.Collapsed;
                         GridMessageBox.Visibility = Visibility.Visible;
-                        if (_flagHasEverConnected // a rdp session with never successful connection should not retry (in the case error code = 4 ex:exDiscReasonNoInfo)
+                        if (_everConnected // a rdp session with never successful connection should not retry (in the case error code = 4 ex:exDiscReasonNoInfo)
                             && _retryCount < MAX_RETRY_COUNT)
                         {
                             // Continue to retry.
@@ -390,26 +398,29 @@ namespace _1RM.View.Host.ProtocolHosts
             // fires when the session actually applied a display change, or when the size changed inside the session
             SimpleLogHelper.Debug($"RDP Host: OnRemoteDesktopSizeChange {e.width}x{e.height}");
             _hasSeenSessionSizeReport = true;
-            if (MatchesPendingConfirmation(_pendingConfirmW, _pendingConfirmH, e.width, e.height))
+            _isUpdateSessionDisplayAnswered = true;
+            if (MatchesPendingConfirmation(_sessionSizeW, _sessionSizeH, e.width, e.height))
             {
                 _pingPongCount = 0;
-                _pendingDisplayChangeConfirmed = true;
                 return;
             }
-            // a clamp or a change made inside the session: adopt it as the applied state so later comparisons stay sane
-            if (_lastAppliedW == (uint)e.width && _lastAppliedH == (uint)e.height)
-                _pingPongCount++;
             else
             {
-                _lastAppliedW = (uint)e.width;
-                _lastAppliedH = (uint)e.height;
+                _sessionSizeW = (uint)e.width;
+                _sessionSizeH = (uint)e.height;
+            }
+
+            // a clamp or a change made inside the session: adopt it as the session state so later comparisons stay sane
+            if (_lastUnconfirmedW == (uint)e.width && _lastUnconfirmedH == (uint)e.height)
+            {
+                _pingPongCount++;
+            }
+            else
+            {
+                _lastUnconfirmedW = (uint)e.width;
+                _lastUnconfirmedH = (uint)e.height;
                 _pingPongCount = 1;
             }
-            _pendingConfirmW = (uint)e.width;
-            _pendingConfirmH = (uint)e.height;
-            _lastSentW = (uint)e.width;
-            _lastSentH = (uint)e.height;
-            _pendingDisplayChangeConfirmed = true;
         }
 
         private void CloseSessionAfterUserCancelled()
@@ -434,8 +445,8 @@ namespace _1RM.View.Host.ProtocolHosts
             SimpleLogHelper.Debug("RDP Host:  RdpOnOnConnected");
             this.ParentWindow?.FlashIfNotActive();
 
-            _flagHasConnected = true;
-            _flagHasEverConnected = true;
+            _rdpClientConnected = true;
+            _everConnected = true;
             _retryCount = 0;
             Execute.OnUIThread(() =>
             {
@@ -469,19 +480,13 @@ namespace _1RM.View.Host.ProtocolHosts
             if (_rdpSettings.RdpWindowResizeMode is null or ERdpWindowResizeMode.AutoResize)
             {
                 // ~7s of forced resends covers slow sessions that silently drop the first display change
-                _forcedResendAfterLogin = 20;
+                _forcedDisplayChangesAfterLogin = 20;
                 // then up to ten one-per-second nudges; spent means stop watching
-                _nudgesAfterLogin = 10;
+                _nudgedDisplayChangesAfterLogin = 10;
                 _loginResizeTimer.Interval = 800;
                 _loginResizeTimer.Start();
                 ReSizeRdpToControlSize();
             }
-            //_resizeEndTimer?.Start();
-            //Task.Factory.StartNew(() =>
-            //{
-            //    Thread.Sleep(5000);
-            //    _resizeEndTimer?.Stop();
-            //});
         }
 
 

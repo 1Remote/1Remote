@@ -12,10 +12,10 @@ namespace Tests.View.Host
     /// </summary>
     public class AxMsRdpClient09HostResizeTests
     {
-        private static bool DiffersFromLastSent(uint lastSentW, uint lastSentH, uint lastSentScale, uint w, uint h, uint scale)
+        private static bool DiffersFromSessionSize(uint sessionSizeW, uint sessionSizeH, uint lastUpdateSessionDisplayScale, uint w, uint h, uint scale)
         {
-            var method = GetPrivateStaticMethod("DiffersFromLastSent");
-            return (bool)method.Invoke(null, new object[] { lastSentW, lastSentH, lastSentScale, w, h, scale });
+            var method = GetPrivateStaticMethod("DiffersFromSessionSize");
+            return (bool)method.Invoke(null, new object[] { sessionSizeW, sessionSizeH, lastUpdateSessionDisplayScale, w, h, scale });
         }
 
         private static bool ShouldSkipResizeForUnarrangedControl(double hostActualWidth, double hostActualHeight)
@@ -24,15 +24,15 @@ namespace Tests.View.Host
             return (bool)method.Invoke(null, new object[] { hostActualWidth, hostActualHeight });
         }
 
-        private static string DecideLoginTick(uint lastSentW, uint lastSentH, bool pendingConfirmed, uint nw, uint nh, int forceTicksLeft, int nudgesLeft, double msSinceLastSend, int pingPongCount, uint scalePercent)
+        private static string DecideLoginTick(uint sessionSizeW, uint sessionSizeH, bool isUpdateSessionDisplayAnswered, uint nw, uint nh, int forcedSendsLeft, int nudgedSendsLeft, double msSinceSent, int pingPongCount, uint scalePercent)
         {
-            return DecideLoginTick(lastSentW, lastSentH, pendingConfirmed, nw, nh, forceTicksLeft, nudgesLeft, msSinceLastSend, pingPongCount, scalePercent, sessionReportedSize: false);
+            return DecideLoginTick(sessionSizeW, sessionSizeH, isUpdateSessionDisplayAnswered, nw, nh, forcedSendsLeft, nudgedSendsLeft, msSinceSent, pingPongCount, scalePercent, sessionReportedSize: false);
         }
 
-        private static string DecideLoginTick(uint lastSentW, uint lastSentH, bool pendingConfirmed, uint nw, uint nh, int forceTicksLeft, int nudgesLeft, double msSinceLastSend, int pingPongCount, uint scalePercent, bool sessionReportedSize)
+        private static string DecideLoginTick(uint sessionSizeW, uint sessionSizeH, bool isUpdateSessionDisplayAnswered, uint nw, uint nh, int forcedSendsLeft, int nudgedSendsLeft, double msSinceSent, int pingPongCount, uint scalePercent, bool sessionReportedSize)
         {
             var method = GetPrivateStaticMethod("DecideLoginTick");
-            return (string)method.Invoke(null, new object[] { lastSentW, lastSentH, pendingConfirmed, nw, nh, forceTicksLeft, nudgesLeft, msSinceLastSend, pingPongCount, scalePercent, sessionReportedSize });
+            return (string)method.Invoke(null, new object[] { sessionSizeW, sessionSizeH, isUpdateSessionDisplayAnswered, nw, nh, forcedSendsLeft, nudgedSendsLeft, msSinceSent, pingPongCount, scalePercent, sessionReportedSize });
         }
 
         private static uint ApplyScaleCompensation(uint width, uint height, uint scalePercent, bool transparentColor)
@@ -63,33 +63,33 @@ namespace Tests.View.Host
         }
 
         [Fact]
-        public void DiffersFromLastSent_IsFalse_WhenEverythingMatches()
+        public void DiffersFromSessionSize_IsFalse_WhenEverythingMatches()
         {
-            Assert.False(DiffersFromLastSent(1600, 900, 150, 1600, 900, 150));
+            Assert.False(DiffersFromSessionSize(1600, 900, 150, 1600, 900, 150));
         }
 
         [Fact]
-        public void DiffersFromLastSent_IsTrue_WhenWidthDiffers()
+        public void DiffersFromSessionSize_IsTrue_WhenWidthDiffers()
         {
-            Assert.True(DiffersFromLastSent(1600, 900, 150, 1601, 900, 150));
+            Assert.True(DiffersFromSessionSize(1600, 900, 150, 1601, 900, 150));
         }
 
         [Fact]
-        public void DiffersFromLastSent_IsTrue_WhenHeightDiffers()
+        public void DiffersFromSessionSize_IsTrue_WhenHeightDiffers()
         {
-            Assert.True(DiffersFromLastSent(1600, 900, 150, 1600, 901, 150));
+            Assert.True(DiffersFromSessionSize(1600, 900, 150, 1600, 901, 150));
         }
 
         [Fact]
-        public void DiffersFromLastSent_IsTrue_WhenScaleDiffers()
+        public void DiffersFromSessionSize_IsTrue_WhenScaleDiffers()
         {
-            Assert.True(DiffersFromLastSent(1600, 900, 150, 1600, 900, 100));
+            Assert.True(DiffersFromSessionSize(1600, 900, 150, 1600, 900, 100));
         }
 
         [Fact]
-        public void DiffersFromLastSent_IsTrue_WhenNothingWasSentYet()
+        public void DiffersFromSessionSize_IsTrue_WhenNothingWasSentYet()
         {
-            Assert.True(DiffersFromLastSent(0, 0, 0, 800, 600, 100));
+            Assert.True(DiffersFromSessionSize(0, 0, 0, 800, 600, 100));
         }
 
         [Fact]

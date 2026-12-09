@@ -71,33 +71,68 @@ namespace _1RM.View.Host.ProtocolHosts
         //private readonly DataSourceBase? _dataSource;
         private readonly RDP _rdpSettings;
         /// <summary>
-        /// system scale factor, 100 = 100%, 200 = 200%
+        /// system scale factor, 100 = 100%, 200 = 200%, refreshed at init and before every resolution send
+        /// 系统主屏缩放比，100 = 100%、200 = 200%，init 时和每次发分辨率前刷新
         /// </summary>
         private uint _primaryScaleFactor = 100;
         /// <summary>
-        /// if has connected, then rdp can resize
+        /// the ocx control reported Connected in the current init round, InitRdp clears it; resizes are gated on it
+        /// 本轮 init 里 OCX 控件报过 Connected（InitRdp 清零），是允许 resize 的门槛
         /// </summary>
-        private bool _flagHasConnected = false;
+        private bool _rdpClientConnected = false;
         /// <summary>
-        /// if has ever connected successfully, then enabled auto reconnect feature
+        /// the ocx ever reported Connected in this instance, never reset; auto reconnect is gated on it
+        /// OCX 控件自本实例创建以来报过 Connected（比登录完成更早的时刻），永不重置；自动重连的资格门槛
         /// </summary>
-        private bool _flagHasEverConnected = false;
+        private bool _everConnected = false;
 
-        // set while the control is busy with its own auto reconnect (its "Reconnecting" screen)
+        /// <summary>
+        /// set while the control is busy with its own auto reconnect (its "Reconnecting" screen)
+        /// 控件正在走它自己的自动重连流程（显示 Reconnecting 画面）时为 true
+        /// </summary>
         private volatile bool _controlAutoReconnectInProgress = false;
-        // set when the user cancelled that screen: stop unless another address answers
+        /// <summary>
+        /// set when the user cancelled that screen: stop unless another address answers
+        /// 用户取消了那个 Reconnecting 画面：除非换地址能连上，否则就此停止
+        /// </summary>
         private volatile bool _stopIfNoAddressFound = false;
-        // set by Dispose(): no reconnect may start afterwards
+        /// <summary>
+        /// set by Dispose(): no reconnect may start afterwards
+        /// Dispose() 已调用，之后不许再发起任何重连
+        /// </summary>
         private volatile bool _isDisposed = false;
 
-        private readonly System.Timers.Timer _loginResizeTimer; // timer for login resize, to fix the issue that the rdp client size is not correct when login
+        /// <summary>
+        /// the login watch timer: after login it checks every 300ms whether the session size caught up, at most one minute
+        /// 登录后的看护定时器：登录完成起每 300ms 检查会话尺寸是否跟上，最多跑 1 分钟
+        /// </summary>
+        private readonly System.Timers.Timer _loginResizeTimer;
+        /// <summary>
+        /// when login completed, the base of the watch one-minute deadline; MinValue means not watching
+        /// 登录完成时刻，看护 1 分钟死线的基准；MinValue 表示看护不在跑
+        /// </summary>
         private DateTime _lastLoginTime = DateTime.MinValue;
 
+        /// <summary>
+        /// guards the dispose sequence of the rdp control
+        /// 保护 rdp 控件销毁流程的锁
+        /// </summary>
         private readonly object _rdpClientDisposeLock = new object();
 
-        // mstscax deadlocks when a connected control is torn down directly, so Dispose() disconnects first and the control is released from OnDisconnected
+        /// <summary>
+        /// mstscax deadlocks when a connected control is torn down directly, so Dispose() disconnects first and the control is released from OnDisconnected
+        /// 直接析构连着的 mstscax 控件会三方死锁，所以 Dispose() 先断开，控件等 OnDisconnected 再释放
+        /// </summary>
         private const int DISPOSE_DISCONNECT_WAIT_MS = 3000;
-        private volatile bool _disposeAfterDisconnect = false;
+        /// <summary>
+        /// Dispose() was called, the control is released only after the disconnect arrives
+        /// Dispose() 已调用，等断开事件到了才释放控件
+        /// </summary>
+        private volatile bool _disposeWaitingDisconnect = false;
+        /// <summary>
+        /// forces the release if the disconnect event never arrives
+        /// 断开事件迟迟不来时由它兜底强制释放
+        /// </summary>
         private readonly Timer _disposeFallbackTimer = new Timer(DISPOSE_DISCONNECT_WAIT_MS) { Enabled = false, AutoReset = false };
 
 
@@ -155,18 +190,18 @@ namespace _1RM.View.Host.ProtocolHosts
                         var nh = (uint)(_rdpClient?.Height ?? 0);
                         // a fullscreen session talks in raw screen pixels, the window trim does not apply there
                         var expectedH = ExpectedSessionHeight(_rdpClient?.FullScreen == true, nw, nh, _primaryScaleFactor, ColorAndBrushHelper.ColorIsTransparent(_rdpSettings.ColorHex));
-                        var msSinceSend = (DateTime.Now - _lastSentTime).TotalMilliseconds;
-                        switch (DecideLoginTick(_lastSentW, _lastSentH, _pendingDisplayChangeConfirmed, nw, expectedH, _forcedResendAfterLogin, _nudgesAfterLogin, msSinceSend, _pingPongCount, _primaryScaleFactor, _hasSeenSessionSizeReport))
+                        var msSinceSent = (DateTime.Now - _lastUpdateSessionDisplayTime).TotalMilliseconds;
+                        switch (DecideLoginTick(_sessionSizeW, _sessionSizeH, _isUpdateSessionDisplayAnswered, nw, expectedH, _forcedDisplayChangesAfterLogin, _nudgedDisplayChangesAfterLogin, msSinceSent, _pingPongCount, _primaryScaleFactor, _hasSeenSessionSizeReport))
                         {
                             case nameof(LoginTickAction.Force):
                                 // the session can silently drop a display change right after login, resend unconditionally
-                                _forcedResendAfterLogin--;
+                                _forcedDisplayChangesAfterLogin--;
                                 SetRdpResolution(nw, expectedH, true);
                                 aligned = false;
                                 break;
                             case nameof(LoginTickAction.Nudge):
                                 // sent but the session has not applied it yet: nudge it again once per second
-                                _nudgesAfterLogin--;
+                                _nudgedDisplayChangesAfterLogin--;
                                 SetRdpResolution(nw, expectedH, true);
                                 aligned = false;
                                 break;
@@ -222,7 +257,7 @@ namespace _1RM.View.Host.ProtocolHosts
             // the control never reported the disconnect: release it anyway instead of leaking a connected session
             _disposeFallbackTimer.Elapsed += (_, _) => Execute.OnUIThread(() =>
             {
-                if (_disposeAfterDisconnect == false) return;
+                if (_disposeWaitingDisconnect == false) return;
                 SimpleLogHelper.Debug($"RDP Host: no OnDisconnected within {DISPOSE_DISCONNECT_WAIT_MS}ms, dispose the control anyway");
                 Status = ProtocolHostStatus.Disconnected;
                 Dispose();
@@ -249,10 +284,10 @@ namespace _1RM.View.Host.ProtocolHosts
             if (_rdpClient != null && (Status == ProtocolHostStatus.Connecting || Status == ProtocolHostStatus.Connected))
             {
                 // a second Disconnect() on the disconnecting control fails, and must not end in a direct dispose either
-                if (_disposeAfterDisconnect) return;
+                if (_disposeWaitingDisconnect) return;
                 try
                 {
-                    _disposeAfterDisconnect = true;
+                    _disposeWaitingDisconnect = true;
                     _resizeEndTimer?.Stop();
                     _loginResizeTimer?.Stop();
                     SimpleLogHelper.Debug($"RDP Host: disconnect the live session before dispose, wait up to {DISPOSE_DISCONNECT_WAIT_MS}ms for OnDisconnected");
@@ -862,22 +897,20 @@ namespace _1RM.View.Host.ProtocolHosts
                 // a reconnect must not inherit the previous session's login watch: the old timer would
                 // touch the negotiation through the fresh control (see the note on OnRdpClientLoginComplete)
                 _loginResizeTimer?.Stop();
-                _flagHasConnected = false;
-                _forcedResendAfterLogin = 0;
-                _nudgesAfterLogin = 0;
+                _rdpClientConnected = false;
+                _forcedDisplayChangesAfterLogin = 0;
+                _nudgedDisplayChangesAfterLogin = 0;
                 // an in-flight tick can still restart the timer via _lastLoginTime in its finally,
                 // so the reset must cover it too
                 _lastLoginTime = DateTime.MinValue;
-                _lastSentW = 0;
-                _lastSentH = 0;
-                _lastSentScale = 0;
-                _pendingConfirmW = 0;
-                _pendingConfirmH = 0;
-                _pendingDisplayChangeConfirmed = true;
+                _sessionSizeW = 0;
+                _sessionSizeH = 0;
+                _lastUpdateSessionDisplayScale = 0;
+                _isUpdateSessionDisplayAnswered = true;
                 _hasSeenSessionSizeReport = false;
-                _lastSentTime = DateTime.MinValue;
-                _lastAppliedW = 0;
-                _lastAppliedH = 0;
+                _lastUpdateSessionDisplayTime = DateTime.MinValue;
+                _lastUnconfirmedW = 0;
+                _lastUnconfirmedH = 0;
                 _pingPongCount = 0;
                 _loginCompleted = false;
                 RdpClientDispose();
@@ -978,8 +1011,20 @@ namespace _1RM.View.Host.ProtocolHosts
 
         #region WindowOnResizeEnd
 
+        /// <summary>
+        /// starts on a window size change and fires the real resize once the size has been stable for 500ms
+        /// 窗口尺寸变化时启动，尺寸稳定 500ms 后才触发真正的 resize（去抖）
+        /// </summary>
         private readonly Timer _resizeEndTimer = new Timer(500) { Enabled = false, AutoReset = false };
+        /// <summary>
+        /// guards the auto-resize switch below
+        /// 保护下面这个自动 resize 开关的锁
+        /// </summary>
         private readonly object _resizeEndLocker = new object();
+        /// <summary>
+        /// auto resize on window size change is allowed; full screen turns it off via ToggleAutoResize
+        /// 允许"窗口尺寸变化时自动调会话分辨率"；全屏等场景经 ToggleAutoResize 临时关掉
+        /// </summary>
         private bool _canAutoResizeByWindowSizeChanged = true;
 
         /// <summary>
@@ -1016,8 +1061,12 @@ namespace _1RM.View.Host.ProtocolHosts
             }
         }
 
-        private uint _previousWidth = 0;
-        private uint _previousHeight = 0;
+        /// <summary>
+        /// the last window size already handled in WindowSizeChanged, an unchanged size does not restart the debounce
+        /// WindowSizeChanged 里上次已处理的窗口新尺寸，尺寸没变就不重启去抖定时器
+        /// </summary>
+        private uint _lastHandledWindowW = 0;
+        private uint _lastHandledWindowH = 0;
         private void WindowSizeChanged(object sender, SizeChangedEventArgs e)
         {
             if (_isDisposed)
@@ -1029,10 +1078,10 @@ namespace _1RM.View.Host.ProtocolHosts
                 // start a timer to resize RDP after 500ms
                 var nw = (uint)e.NewSize.Width;
                 var nh = (uint)e.NewSize.Height;
-                if (nw != _previousWidth || nh != _previousHeight)
+                if (nw != _lastHandledWindowW || nh != _lastHandledWindowH)
                 {
-                    _previousWidth = (uint)e.NewSize.Width;
-                    _previousHeight = (uint)e.NewSize.Height;
+                    _lastHandledWindowW = (uint)e.NewSize.Width;
+                    _lastHandledWindowH = (uint)e.NewSize.Height;
                     // a window drag is a brand new request, give it a full round of resends again
                     _pingPongCount = 0;
                     Execute.OnUIThreadSync(() =>
@@ -1092,7 +1141,15 @@ namespace _1RM.View.Host.ProtocolHosts
 
 
 
+        /// <summary>
+        /// guards the re-entrancy flag below
+        /// 保护下面这个防重入标志的锁
+        /// </summary>
         private readonly object _resizeRunningLocker = new object();
+        /// <summary>
+        /// a ReSizeRdpToControlSize is already running, re-entry returns
+        /// 已有一次 ReSizeRdpToControlSize 在跑，重入直接返回
+        /// </summary>
         private bool _isReSizeRdpToControlSizeRunning = false;
         /// <summary>
         /// set remote resolution to _rdpClient size if is AutoResize
@@ -1100,7 +1157,7 @@ namespace _1RM.View.Host.ProtocolHosts
         /// </summary>
         private void ReSizeRdpToControlSize()
         {
-            if (!_flagHasConnected
+            if (!_rdpClientConnected
                 || Status != ProtocolHostStatus.Connected
                 || !_loginCompleted
                 || _rdpClient?.FullScreen != false
@@ -1158,48 +1215,63 @@ namespace _1RM.View.Host.ProtocolHosts
 
 
         /// <summary>
-        /// the last size actually sent to the session, the base of every resend comparison
+        /// the size the session is at as far as we know: what we sent while it is pending,
+        /// what it reported whenever it clamped the request or changed size on its own
+        /// 会话当前生效尺寸（据我们所知）：发送在途时是我们要的值；被夹持或会话自己改尺寸时改为它上报的值
         /// </summary>
-        private uint _lastSentW = 0;
-        private uint _lastSentH = 0;
-        private uint _lastSentScale = 0;
+        private uint _sessionSizeW = 0;
+        private uint _sessionSizeH = 0;
         /// <summary>
-        /// ticks left in the login burst that resends unconditionally, sessions drop early changes
+        /// the scale factor sent with the last UpdateSessionDisplaySettings call, the session never reports one
+        /// 上一次 UpdateSessionDisplaySettings 调用携带的缩放比；会话从不上报缩放，它始终是我们发的值
         /// </summary>
-        private int _forcedResendAfterLogin = 0;
+        private uint _lastUpdateSessionDisplayScale = 0;
         /// <summary>
-        /// nudges left after the force burst, one per second; spent means the session is at this size
+        /// display-change sends left in the post-login force burst, sessions drop early changes
+        /// 登录后 force 突发期剩余的显示变更发送次数（会话在登录初期会丢弃显示变更）
         /// </summary>
-        private int _nudgesAfterLogin = 0;
+        private int _forcedDisplayChangesAfterLogin = 0;
         /// <summary>
-        /// the size we asked the session to apply, waiting for its confirmation event
+        /// nudged display-change sends left after the force burst, one per second; spent means the session is at this size
+        /// force 用完后剩余的轻推补发次数（每条都是重发同一显示变更请求），每秒至多一次；用完即视为已对齐
         /// </summary>
-        private uint _pendingConfirmW = 0;
-        private uint _pendingConfirmH = 0;
+        private int _nudgedDisplayChangesAfterLogin = 0;
         /// <summary>
-        /// true once the session reported applying the pending size
+        /// the session answered our last UpdateSessionDisplaySettings call, so true also means nothing is in flight (it starts true)
+        /// 会话已回答我们上一次 UpdateSessionDisplaySettings 调用；true 同时表示没有在途的请求（初始为 true）
         /// </summary>
-        private volatile bool _pendingDisplayChangeConfirmed = true;
+        private volatile bool _isUpdateSessionDisplayAnswered = true;
         /// <summary>
         /// true once the session reported any size on the display channel, an aligned login tick may then stop the watch
+        /// 会话在显示通道上报过任意尺寸；此后对齐的登录 tick 即可收摊
         /// </summary>
         private volatile bool _hasSeenSessionSizeReport = false;
         /// <summary>
-        /// when the last send went out, the nudge waits a second between tries
+        /// when the last UpdateSessionDisplaySettings call went out, the nudge waits a second between sends
+        /// 上一次 UpdateSessionDisplaySettings 调用的发送时刻；轻推用它保证两次发送至少隔 1 秒
         /// </summary>
-        private DateTime _lastSentTime = DateTime.MinValue;
-        // true only after OnRdpClientLoginComplete: gate for every runtime send on the negotiation window
+        private DateTime _lastUpdateSessionDisplayTime = DateTime.MinValue;
+        /// <summary>
+        /// true only after OnRdpClientLoginComplete: gate for every runtime send on the negotiation window
+        /// 只在 OnRdpClientLoginComplete 之后为 true：运行时发送必须过了谈判窗口才允许
+        /// </summary>
         private bool _loginCompleted = false;
         /// <summary>
-        /// the size the session last reported on its own, the clamp counter compares against it
+        /// the size the session last reported without confirming our send, the clamp counter compares against it
+        /// confirmations deliberately leave it alone so the clamp counter keeps counting across them
+        /// 会话上一次未经确认的上报尺寸，夹持计数器拿它判断"是不是又被夹到同一个尺寸"；
+        /// 确认事件故意不更新它，夹持计数才能跨确认持续累积
         /// </summary>
-        private uint _lastAppliedW = 0;
-        private uint _lastAppliedH = 0;
+        private uint _lastUnconfirmedW = 0;
+        private uint _lastUnconfirmedH = 0;
         /// <summary>
         /// asking for our size while the session keeps answering with the same other size is a
         /// ping-pong loop: every round the session reapplies and the desktop flickers. Five
         /// identical clamps mean the size is beyond the session's ability, the watch adopts it
         /// and stops; a confirmation or a window drag resets the count and restarts the game.
+        /// 我们反复要自己的尺寸、会话却反复回答同一个别的尺寸，就是乒乓循环：每一轮
+        /// 会话都重新应用一次、桌面闪一次。同样的夹持答到 5 次，说明该尺寸超出会话
+        /// 能力，看护采纳它并停止；一次确认或一次窗口拖动会把计数清零重开。
         /// </summary>
         private int _pingPongCount = 0;
         /// <summary>
@@ -1221,8 +1293,8 @@ namespace _1RM.View.Host.ProtocolHosts
                 newScaleFactor = this._rdpSettings.ScaleFactorCustomValue ?? _primaryScaleFactor;
             if (compensate)
                 h = ApplyScaleCompensation(w, h, _primaryScaleFactor, ColorAndBrushHelper.ColorIsTransparent(_rdpSettings.ColorHex));
-            bool needUpdate = focus || DiffersFromLastSent(_lastSentW, _lastSentH, _lastSentScale, w, h, newScaleFactor);
-            SimpleLogHelper.Debug($@"SetRdpResolution needUpdate = {needUpdate}, by: W = {_lastSentW} -> {w}, H = {_lastSentH} -> {h}, ScaleFactor = {_lastSentScale} -> {newScaleFactor}, focus = {focus}");
+            bool needUpdate = focus || DiffersFromSessionSize(_sessionSizeW, _sessionSizeH, _lastUpdateSessionDisplayScale, w, h, newScaleFactor);
+            SimpleLogHelper.Debug($@"SetRdpResolution needUpdate = {needUpdate}, by: W = {_sessionSizeW} -> {w}, H = {_sessionSizeH} -> {h}, ScaleFactor = {_lastUpdateSessionDisplayScale} -> {newScaleFactor}, focus = {focus}");
             if (needUpdate)
                 Execute.OnUIThreadSync(() =>
                 {
@@ -1230,16 +1302,13 @@ namespace _1RM.View.Host.ProtocolHosts
                     {
                         var client = _rdpClient;
                         if (client == null) return;
+                        _sessionSizeW = w;
+                        _sessionSizeH = h;
+                        _lastUpdateSessionDisplayScale = newScaleFactor;
+                        _isUpdateSessionDisplayAnswered = false;
+                        _lastUpdateSessionDisplayTime = DateTime.Now;
+                        // never reset the clamp count here: a send that succeeds but gets clamped must keep its counter, or the clamp brake can never reach the limit
                         client.UpdateSessionDisplaySettings(w, h, w, h, 0, newScaleFactor, 100);
-                        _lastSentW = w;
-                        _lastSentH = h;
-                        _lastSentScale = newScaleFactor;
-                        _pendingConfirmW = w;
-                        _pendingConfirmH = h;
-                        _pendingDisplayChangeConfirmed = false;
-                        _lastSentTime = DateTime.Now;
-                        // never reset the clamp count here: a send that succeeds but gets clamped
-                        // must keep its counter, or the clamp brake can never reach the limit
                     }
                     catch (COMException e)
                     {
