@@ -60,6 +60,7 @@ namespace _1RM.View.Host.ProtocolHosts
         {
             Force,
             Nudge,
+            Retry,
             Wait,
             Aligned,
             Resize,
@@ -68,10 +69,11 @@ namespace _1RM.View.Host.ProtocolHosts
 
         // every login-watch tick decision in one place: the clamp brake wins over everything,
         // a size difference beyond the scale-aware band comes next, a session confirmation stops
-        // all resends (the session flickers on every applied change), and a session that ever
-        // reported a size makes an aligned tick final for the same reason; the force and nudge
-        // budgets bound the total watch length, and once both are spent the session is at this size
-        private static string DecideLoginTick(uint sessionSizeW, uint sessionSizeH, bool isUpdateSessionDisplayAnswered, uint nw, uint nh, int forcedSendsLeft, int nudgedSendsLeft, double msSinceSent, int pingPongCount, uint scalePercent, bool sessionReportedSize)
+        // all resends (the session flickers on every applied change), a failed send retries before
+        // that shortcut runs, and a session that ever reported a size makes an aligned tick final
+        // for the same reason; the force, nudge and retry budgets bound the total watch length,
+        // and once they are spent the session is at this size
+        private static string DecideLoginTick(uint sessionSizeW, uint sessionSizeH, bool isUpdateSessionDisplayAnswered, uint nw, uint nh, int forcedSendsLeft, int nudgedSendsLeft, double msSinceSent, int pingPongCount, uint scalePercent, bool sessionReportedSize, bool failedSendPending, int retriedSendsLeft)
         {
             // jitter amplitude scales with the dpi multiplier: layout sub-dip jitter times scale/100
             // plus the double-rounding synthesis, so the band must scale with it
@@ -84,6 +86,15 @@ namespace _1RM.View.Host.ProtocolHosts
                 return nameof(LoginTickAction.Resize);
             if (isUpdateSessionDisplayAnswered)
                 return nameof(LoginTickAction.Aligned);
+            // a failed send left one change unapplied, retry it before the session-reported
+            // shortcut stops the watch, or the next tab switch applies the drop with a flicker;
+            // once the retry budget is spent the flow below gives the change up
+            if (failedSendPending && retriedSendsLeft > 0)
+            {
+                if (msSinceSent >= 1000)
+                    return nameof(LoginTickAction.Retry);
+                return nameof(LoginTickAction.Wait);
+            }
             // a session that ever reported a size answers on the display channel, so the aligned
             // size is the applied one and the blind resend burst would only flicker the desktop
             if (sessionReportedSize)
@@ -483,6 +494,8 @@ namespace _1RM.View.Host.ProtocolHosts
                 _forcedDisplayChangesAfterLogin = 20;
                 // then up to ten one-per-second nudges; spent means stop watching
                 _nudgedDisplayChangesAfterLogin = 10;
+                // then up to five one-per-second retries of a refused send; spent means give the change up
+                _retriedDisplayChangesAfterLogin = 5;
                 _loginResizeTimer.Interval = 800;
                 _loginResizeTimer.Start();
                 ReSizeRdpToControlSize();
@@ -535,12 +548,6 @@ namespace _1RM.View.Host.ProtocolHosts
             {
                 switch (_rdpSettings.RdpWindowResizeMode)
                 {
-                    case null:
-                    case ERdpWindowResizeMode.AutoResize:
-                    case ERdpWindowResizeMode.FixedFullScreen:
-                    case ERdpWindowResizeMode.StretchFullScreen:
-                        SetRdpResolution((uint)screenSize.Width, (uint)screenSize.Height, true);
-                        break;
                     case ERdpWindowResizeMode.Stretch:
                     case ERdpWindowResizeMode.Fixed:
                         SetRdpResolution((uint)(_rdpSettings.RdpWidth ?? 800), (uint)(_rdpSettings.RdpHeight ?? 600), true);

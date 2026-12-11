@@ -31,8 +31,13 @@ namespace Tests.View.Host
 
         private static string DecideLoginTick(uint sessionSizeW, uint sessionSizeH, bool isUpdateSessionDisplayAnswered, uint nw, uint nh, int forcedSendsLeft, int nudgedSendsLeft, double msSinceSent, int pingPongCount, uint scalePercent, bool sessionReportedSize)
         {
+            return DecideLoginTick(sessionSizeW, sessionSizeH, isUpdateSessionDisplayAnswered, nw, nh, forcedSendsLeft, nudgedSendsLeft, msSinceSent, pingPongCount, scalePercent, sessionReportedSize, failedSendPending: false);
+        }
+
+        private static string DecideLoginTick(uint sessionSizeW, uint sessionSizeH, bool isUpdateSessionDisplayAnswered, uint nw, uint nh, int forcedSendsLeft, int nudgedSendsLeft, double msSinceSent, int pingPongCount, uint scalePercent, bool sessionReportedSize, bool failedSendPending, int retriedSendsLeft = 5)
+        {
             var method = GetPrivateStaticMethod("DecideLoginTick");
-            return (string)method.Invoke(null, new object[] { sessionSizeW, sessionSizeH, isUpdateSessionDisplayAnswered, nw, nh, forcedSendsLeft, nudgedSendsLeft, msSinceSent, pingPongCount, scalePercent, sessionReportedSize });
+            return (string)method.Invoke(null, new object[] { sessionSizeW, sessionSizeH, isUpdateSessionDisplayAnswered, nw, nh, forcedSendsLeft, nudgedSendsLeft, msSinceSent, pingPongCount, scalePercent, sessionReportedSize, failedSendPending, retriedSendsLeft });
         }
 
         private static uint ApplyScaleCompensation(uint width, uint height, uint scalePercent, bool transparentColor)
@@ -303,6 +308,49 @@ namespace Tests.View.Host
             // a silent session may have dropped the change, the burst stays its only lever
             Assert.Equal("Force", DecideLoginTick(1203, 749, false, 1203, 749, 20, 10, 300, 0, 100, sessionReportedSize: false));
             Assert.Equal("Nudge", DecideLoginTick(1203, 749, false, 1203, 749, 0, 10, 3000, 0, 100, sessionReportedSize: false));
+        }
+
+        [Fact]
+        public void DecideLoginTick_Retries_AFailedSend_EvenWhenTheSessionReportedASize()
+        {
+            // the aligned size may hide a send that never went through (8000FFFF on slow
+            // sessions); the retry must run before the session-reported shortcut stops
+            // the watch, or the next tab switch applies the dropped change with a flicker
+            Assert.Equal("Retry", DecideLoginTick(1920, 1020, false, 1920, 1020, 20, 10, 5000, 0, 100, sessionReportedSize: true, failedSendPending: true));
+        }
+
+        [Fact]
+        public void DecideLoginTick_Waits_BetweenRetries_OfAFailedSend()
+        {
+            Assert.Equal("Wait", DecideLoginTick(1920, 1020, false, 1920, 1020, 20, 10, 500, 0, 100, sessionReportedSize: true, failedSendPending: true));
+        }
+
+        [Fact]
+        public void DecideLoginTick_StillResizes_WhenARealSizeChange_WaitsBehindAFailedSend()
+        {
+            Assert.Equal("Resize", DecideLoginTick(1203, 749, false, 1920, 1002, 20, 10, 5000, 0, 100, sessionReportedSize: true, failedSendPending: true));
+        }
+
+        [Fact]
+        public void DecideLoginTick_StopsForARetry_OnceTheResendGoesThrough()
+        {
+            // the resend succeeded and cleared the flag, the session-reported shortcut resumes
+            Assert.Equal("Aligned", DecideLoginTick(1920, 1020, false, 1920, 1020, 20, 10, 5000, 0, 100, sessionReportedSize: true, failedSendPending: false));
+        }
+
+        [Fact]
+        public void DecideLoginTick_GivesUpRetrying_OnceTheRetryBudgetIsSpent()
+        {
+            // five refusals are enough evidence the send will not go through, the
+            // session-reported shortcut resumes instead of waiting to the minute wall
+            Assert.Equal("Aligned", DecideLoginTick(1920, 1020, false, 1920, 1020, 20, 10, 5000, 0, 100, sessionReportedSize: true, failedSendPending: true, retriedSendsLeft: 0));
+        }
+
+        [Fact]
+        public void DecideLoginTick_FallsBackToForce_WhenTheRetryBudgetIsSpent_WithoutASessionReport()
+        {
+            // a silent session may have dropped the change, the blind burst stays its only lever
+            Assert.Equal("Force", DecideLoginTick(1203, 749, false, 1203, 749, 20, 10, 5000, 0, 100, sessionReportedSize: false, failedSendPending: true, retriedSendsLeft: 0));
         }
     }
 }

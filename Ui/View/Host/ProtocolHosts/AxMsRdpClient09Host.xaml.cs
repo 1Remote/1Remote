@@ -191,7 +191,7 @@ namespace _1RM.View.Host.ProtocolHosts
                         // a fullscreen session talks in raw screen pixels, the window trim does not apply there
                         var expectedH = ExpectedSessionHeight(_rdpClient?.FullScreen == true, nw, nh, _primaryScaleFactor, ColorAndBrushHelper.ColorIsTransparent(_rdpSettings.ColorHex));
                         var msSinceSent = (DateTime.Now - _lastUpdateSessionDisplayTime).TotalMilliseconds;
-                        switch (DecideLoginTick(_sessionSizeW, _sessionSizeH, _isUpdateSessionDisplayAnswered, nw, expectedH, _forcedDisplayChangesAfterLogin, _nudgedDisplayChangesAfterLogin, msSinceSent, _pingPongCount, _primaryScaleFactor, _hasSeenSessionSizeReport))
+                        switch (DecideLoginTick(_sessionSizeW, _sessionSizeH, _isUpdateSessionDisplayAnswered, nw, expectedH, _forcedDisplayChangesAfterLogin, _nudgedDisplayChangesAfterLogin, msSinceSent, _pingPongCount, _primaryScaleFactor, _hasSeenSessionSizeReport, _hasFailedPendingSend, _retriedDisplayChangesAfterLogin))
                         {
                             case nameof(LoginTickAction.Force):
                                 // the session can silently drop a display change right after login, resend unconditionally
@@ -202,6 +202,12 @@ namespace _1RM.View.Host.ProtocolHosts
                             case nameof(LoginTickAction.Nudge):
                                 // sent but the session has not applied it yet: nudge it again once per second
                                 _nudgedDisplayChangesAfterLogin--;
+                                SetRdpResolution(nw, expectedH, true);
+                                aligned = false;
+                                break;
+                            case nameof(LoginTickAction.Retry):
+                                // a previous send was refused; the same change goes out again until it is accepted
+                                _retriedDisplayChangesAfterLogin--;
                                 SetRdpResolution(nw, expectedH, true);
                                 aligned = false;
                                 break;
@@ -703,26 +709,9 @@ namespace _1RM.View.Host.ProtocolHosts
                                 _rdpClient.DesktopWidth = (int)Math.Round(width * (_primaryScaleFactor / 100.0), MidpointRounding.AwayFromZero);
                                 _rdpClient.DesktopHeight = (int)Math.Round(height * (_primaryScaleFactor / 100.0), MidpointRounding.AwayFromZero);
                                 SimpleLogHelper.DebugInfo(@$"RDP Host: init Display set DesktopWidth = {width} * {(_primaryScaleFactor / 100.0):F3} = {_rdpClient.DesktopWidth},  DesktopHeight = {height} * {(_primaryScaleFactor / 100.0):F3} = {_rdpClient.DesktopHeight},     RdpControl.Width = {_rdpClient.Width}, RdpControl.Height = {_rdpClient.Height}");
-                                if (_primaryScaleFactor > 100)
-                                {
-                                    // size compensation since https://github.com/1Remote/1Remote/issues/537
-                                    int c = (_primaryScaleFactor % 100) switch
-                                    {
-                                        50 => 1,
-                                        75 => 2,
-                                        _ => 0
-                                    };
-                                    if (ColorAndBrushHelper.ColorIsTransparent(_rdpSettings.ColorHex) != true)
-                                    {
-                                        c *= 2;
-                                    }
-                                    if (c < _rdpClient.DesktopWidth && c < _rdpClient.DesktopHeight)
-                                    {
-                                        //_rdpClient.DesktopWidth -= c;
-                                        _rdpClient.DesktopHeight -= c;
-                                    }
-                                    SimpleLogHelper.DebugInfo($"RDP Host: init Display set DesktopWidth = {_rdpClient.DesktopWidth},  DesktopHeight = {_rdpClient.DesktopHeight}");
-                                }
+                                // the #537 size compensation, the same rule every runtime send applies (ApplyScaleCompensation)
+                                _rdpClient.DesktopHeight = (int)ApplyScaleCompensation((uint)_rdpClient.DesktopWidth, (uint)_rdpClient.DesktopHeight, _primaryScaleFactor, ColorAndBrushHelper.ColorIsTransparent(_rdpSettings.ColorHex));
+                                SimpleLogHelper.DebugInfo($"RDP Host: init Display set DesktopWidth = {_rdpClient.DesktopWidth},  DesktopHeight = {_rdpClient.DesktopHeight}");
                             }
                         }
 
@@ -900,6 +889,7 @@ namespace _1RM.View.Host.ProtocolHosts
                 _rdpClientConnected = false;
                 _forcedDisplayChangesAfterLogin = 0;
                 _nudgedDisplayChangesAfterLogin = 0;
+                _retriedDisplayChangesAfterLogin = 0;
                 // an in-flight tick can still restart the timer via _lastLoginTime in its finally,
                 // so the reset must cover it too
                 _lastLoginTime = DateTime.MinValue;
@@ -908,6 +898,7 @@ namespace _1RM.View.Host.ProtocolHosts
                 _lastUpdateSessionDisplayScale = 0;
                 _isUpdateSessionDisplayAnswered = true;
                 _hasSeenSessionSizeReport = false;
+                _hasFailedPendingSend = false;
                 _lastUpdateSessionDisplayTime = DateTime.MinValue;
                 _lastUnconfirmedW = 0;
                 _lastUnconfirmedH = 0;
@@ -1003,6 +994,8 @@ namespace _1RM.View.Host.ProtocolHosts
         public override void OnTabSelected()
         {
             // a tab hidden in the background missed every size change, sync its session on selection
+            if (_hasFailedPendingSend)
+                SimpleLogHelper.DebugWarning(@"RDP Host: a refused display send is still unapplied, tab selection does not resend it");
             ReSizeRdpToControlSize();
         }
 
@@ -1152,8 +1145,14 @@ namespace _1RM.View.Host.ProtocolHosts
         /// </summary>
         private bool _isReSizeRdpToControlSizeRunning = false;
         /// <summary>
+        /// caps the wait for a mouse release; a press whose release message is lost (released off-window
+        /// without capture) must not swallow every later resize forever
+        /// 等待鼠标释放的上限；释放消息丢失（在窗口外松开）时不能永久吞掉后续 resize
+        /// </summary>
+        private const int MOUSE_RELEASE_WAIT_CAP_MS = 60 * 1000;
+        /// <summary>
         /// set remote resolution to _rdpClient size if is AutoResize
-        /// if focus == false, then set size only if new size != old size
+        /// if force == false, then set size only if the new size differs from the session size
         /// </summary>
         private void ReSizeRdpToControlSize()
         {
@@ -1178,7 +1177,11 @@ namespace _1RM.View.Host.ProtocolHosts
             {
                 try
                 {
-                    while (true)
+                    // the disposed check and the cap bound the wait: a press whose release message is
+                    // lost (button released off-window without capture) would otherwise poll forever
+                    // and swallow every later resize
+                    var wait = Stopwatch.StartNew();
+                    while (_isDisposed == false && wait.ElapsedMilliseconds < MOUSE_RELEASE_WAIT_CAP_MS)
                     {
                         // Window drag and drop resize only after mouse button release, 当拖动最大化的窗口时，需检测鼠标按键释放后再调整分辨率，详见：https://github.com/1Remote/1Remote/issues/553
                         var isPressed = false;
@@ -1186,22 +1189,25 @@ namespace _1RM.View.Host.ProtocolHosts
                         if (!isPressed)
                             break;
 #if DEBUG
-                        SimpleLogHelper.Debug($@"RDP ReSizeRdpToControlSize  delay since mouse is pressed");
+                        SimpleLogHelper.Debug($@"RDP ReSizeRdpToControlSize delay since mouse is pressed");
 #endif
                         Thread.Sleep(300);
                     }
 
-                    var nw = (uint)0;
-                    var nh = (uint)0;
-                    Execute.OnUIThreadSync(() =>
+                    if (_isDisposed == false)
                     {
-                        // a host never arranged has no real control size, leave 0 to let SetRdpResolution skip it
-                        if (ShouldSkipResizeForUnarrangedControl(RdpHost.ActualWidth, RdpHost.ActualHeight))
-                            return;
-                        nw = (uint)(_rdpClient?.Width ?? 0);
-                        nh = (uint)(_rdpClient?.Height ?? 0);
-                    });
-                    SetRdpResolution(nw, nh, false, compensate: true);
+                        var nw = (uint)0;
+                        var nh = (uint)0;
+                        Execute.OnUIThreadSync(() =>
+                        {
+                            // a host never arranged has no real control size, leave 0 to let SetRdpResolution skip it
+                            if (ShouldSkipResizeForUnarrangedControl(RdpHost.ActualWidth, RdpHost.ActualHeight))
+                                return;
+                            nw = (uint)(_rdpClient?.Width ?? 0);
+                            nh = (uint)(_rdpClient?.Height ?? 0);
+                        });
+                        SetRdpResolution(nw, nh, false, compensate: true);
+                    }
                 }
                 finally
                 {
@@ -1228,14 +1234,19 @@ namespace _1RM.View.Host.ProtocolHosts
         private uint _lastUpdateSessionDisplayScale = 0;
         /// <summary>
         /// display-change sends left in the post-login force burst, sessions drop early changes
-        /// 登录后 force 突发期剩余的显示变更发送次数（会话在登录初期会丢弃显示变更）
+        /// 【登录初期】剩余的显示变更发送次数（会话在登录初期会丢弃显示变更）
         /// </summary>
         private int _forcedDisplayChangesAfterLogin = 0;
         /// <summary>
         /// nudged display-change sends left after the force burst, one per second; spent means the session is at this size
-        /// force 用完后剩余的轻推补发次数（每条都是重发同一显示变更请求），每秒至多一次；用完即视为已对齐
+        /// 【登录初期】重拾用完后剩余的轻推补发次数（每条都是重发同一显示变更请求），每秒至多一次；用完即视为已对齐
         /// </summary>
         private int _nudgedDisplayChangesAfterLogin = 0;
+        /// <summary>
+        /// retried display-change sends left for a refused send, one per second; spent means the change is given up
+        /// 失败补发剩余次数（被拒的显示变更，每秒至多一次）；用完即放弃这条变更
+        /// </summary>
+        private int _retriedDisplayChangesAfterLogin = 0;
         /// <summary>
         /// the session answered our last UpdateSessionDisplaySettings call, so true also means nothing is in flight (it starts true)
         /// 会话已回答我们上一次 UpdateSessionDisplaySettings 调用；true 同时表示没有在途的请求（初始为 true）
@@ -1246,6 +1257,11 @@ namespace _1RM.View.Host.ProtocolHosts
         /// 会话在显示通道上报过任意尺寸；此后对齐的登录 tick 即可收摊
         /// </summary>
         private volatile bool _hasSeenSessionSizeReport = false;
+        /// <summary>
+        /// true while a send failed and the same display change still needs one accepted resend
+        /// 上一次发送被拒后为 true：同一显示变更还需要一次被接受的补发才能收摊
+        /// </summary>
+        private volatile bool _hasFailedPendingSend = false;
         /// <summary>
         /// when the last UpdateSessionDisplaySettings call went out, the nudge waits a second between sends
         /// 上一次 UpdateSessionDisplaySettings 调用的发送时刻；轻推用它保证两次发送至少隔 1 秒
@@ -1275,10 +1291,10 @@ namespace _1RM.View.Host.ProtocolHosts
         /// </summary>
         private int _pingPongCount = 0;
         /// <summary>
-        /// if focus == false, then set size only if the request differs from what was already sent;
+        /// if force == false, then set size only if the request differs from what the session is at;
         /// compensate keeps the #537 height trim consistent with the one applied at init
         /// </summary>
-        private void SetRdpResolution(uint w, uint h, bool focus = false, bool compensate = false)
+        private void SetRdpResolution(uint w, uint h, bool force = false, bool compensate = false)
         {
             if (w <= 0 || h <= 0) return;
 
@@ -1293,8 +1309,8 @@ namespace _1RM.View.Host.ProtocolHosts
                 newScaleFactor = this._rdpSettings.ScaleFactorCustomValue ?? _primaryScaleFactor;
             if (compensate)
                 h = ApplyScaleCompensation(w, h, _primaryScaleFactor, ColorAndBrushHelper.ColorIsTransparent(_rdpSettings.ColorHex));
-            bool needUpdate = focus || DiffersFromSessionSize(_sessionSizeW, _sessionSizeH, _lastUpdateSessionDisplayScale, w, h, newScaleFactor);
-            SimpleLogHelper.Debug($@"SetRdpResolution needUpdate = {needUpdate}, by: W = {_sessionSizeW} -> {w}, H = {_sessionSizeH} -> {h}, ScaleFactor = {_lastUpdateSessionDisplayScale} -> {newScaleFactor}, focus = {focus}");
+            bool needUpdate = force || DiffersFromSessionSize(_sessionSizeW, _sessionSizeH, _lastUpdateSessionDisplayScale, w, h, newScaleFactor);
+            SimpleLogHelper.Debug($@"SetRdpResolution needUpdate = {needUpdate}, by: W = {_sessionSizeW} -> {w}, H = {_sessionSizeH} -> {h}, ScaleFactor = {_lastUpdateSessionDisplayScale} -> {newScaleFactor}, force = {force}");
             if (needUpdate)
                 Execute.OnUIThreadSync(() =>
                 {
@@ -1306,17 +1322,22 @@ namespace _1RM.View.Host.ProtocolHosts
                         _sessionSizeH = h;
                         _lastUpdateSessionDisplayScale = newScaleFactor;
                         _isUpdateSessionDisplayAnswered = false;
+                        _hasFailedPendingSend = false;
                         _lastUpdateSessionDisplayTime = DateTime.Now;
                         // never reset the clamp count here: a send that succeeds but gets clamped must keep its counter, or the clamp brake can never reach the limit
                         client.UpdateSessionDisplaySettings(w, h, w, h, 0, newScaleFactor, 100);
                     }
                     catch (COMException e)
                     {
-                        // a refused send is not a clamp: the one-minute watch window bounds the retries
+                        // the booking above already recorded the new size, so mark the send as
+                        // failed or the drop would hide behind the aligned size until the next
+                        // tab switch applies it with a flicker;
+                        _hasFailedPendingSend = true;
                         SimpleLogHelper.DebugWarning($"RDP Host: UpdateSessionDisplaySettings failed ({e.ErrorCode:X8})");
                     }
                     catch (Exception e)
                     {
+                        _hasFailedPendingSend = true;
                         SimpleLogHelper.Error(e);
                     }
                 });
