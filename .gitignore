@@ -346,3 +346,6 @@ healthchecksdb
 /Ui/Resources/Languages/glossary_translated_by_google
 /StorePackages
 *superpowers*
+
+# WiX build output
+Installer/out/

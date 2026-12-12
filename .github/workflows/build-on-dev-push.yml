@@ -158,6 +158,28 @@ jobs:
           name: 1Remote-${{env.BuildVersion}}-net10-x64-self-contained
           path: Ui/bin/Release/net10.0-windows-self-contained/publish/win-x64
 
+      # Build MSI installer from the net10 publish output (Installer/1Remote.wxs)
+      - name: Build MSI installer
+        shell: pwsh
+        run: |
+          $env:PATH += ";$env:USERPROFILE\.dotnet\tools"
+          dotnet tool install --global wix --version 5.0.2
+          $publishDir = Join-Path $PWD "Ui\bin\Release\net10.0-windows\publish\win-x64"
+          $outDir = Join-Path $PWD "Installer\out"
+          New-Item -ItemType Directory -Force $outDir | Out-Null
+          wix build -arch x64 `
+            -d "MsiVersion=$env:MsiVersion" `
+            -d "PublishDir=$publishDir" `
+            -d "IconPath=$(Join-Path $PWD 'Ui\LOGO.ico')" `
+            -pdbtype none `
+            -out (Join-Path $outDir "1Remote-net10-x64.msi") `
+            (Join-Path $PWD "Installer\1Remote.wxs")
+      # artifact
+      - uses: actions/upload-artifact@v4
+        with:
+          name: 1Remote-${{env.BuildVersion}}-net10-x64-msi
+          path: Installer/out/*.msi
+
       # Publish the application net11.0
       - name: Publish the application net11
         if: startsWith(github.ref, 'refs/tags/')
@@ -188,6 +210,7 @@ jobs:
       artifact_net9xsc: 1Remote-${{env.BuildVersion}}-net9-x64-self-contained
       artifact_net10x: 1Remote-${{env.BuildVersion}}-net10-x64
       artifact_net10xsc: 1Remote-${{env.BuildVersion}}-net10-x64-self-contained
+      artifact_net10msi: 1Remote-${{env.BuildVersion}}-net10-x64-msi
       artifact_net11x: 1Remote-${{env.BuildVersion}}-net11-x64
       artifact_net11xsc: 1Remote-${{env.BuildVersion}}-net11-x64-self-contained
 
@@ -295,6 +318,12 @@ jobs:
           files: ${{needs.JobBuild.outputs.artifact_net11xsc}}
           dest: ${{needs.JobBuild.outputs.artifact_net11xsc}}.zip
 
+      # download MSI installer built by JobBuild
+      - uses: actions/download-artifact@v4.1.7
+        with:
+          name: ${{needs.JobBuild.outputs.artifact_net10msi}}
+          path: ${{needs.JobBuild.outputs.artifact_net10msi}}
+
       # make release
       - name: Create Release
         id: create_release
@@ -389,6 +418,16 @@ jobs:
           asset_path: ${{needs.JobBuild.outputs.artifact_net11xsc}}.zip
           asset_name: ${{needs.JobBuild.outputs.artifact_net11xsc}}.zip
           asset_content_type: application/zip
+
+      - name: Upload Release Asset msi
+        uses: actions/upload-release-asset@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          upload_url: ${{ steps.create_release.outputs.upload_url }} # This pulls from the CREATE RELEASE step above, referencing it's ID to get its outputs object, which include a `upload_url`. See this blog post for more info: https://jasonet.co/posts/new-features-of-github-actions/#passing-data-to-future-steps
+          asset_path: ${{needs.JobBuild.outputs.artifact_net10msi}}/1Remote-net10-x64.msi
+          asset_name: 1Remote-${{needs.JobBuild.outputs.BuildVersion}}-net10-x64.msi
+          asset_content_type: application/octet-stream
 
       # set changelogs
       - uses: actions/setup-node@v4
@@ -502,6 +541,12 @@ jobs:
           files: ${{needs.JobBuild.outputs.artifact_net11xsc}}
           dest: ${{needs.JobBuild.outputs.artifact_net11xsc}}.zip
 
+      # download MSI installer built by JobBuild
+      - uses: actions/download-artifact@v4.1.7
+        with:
+          name: ${{needs.JobBuild.outputs.artifact_net10msi}}
+          path: ${{needs.JobBuild.outputs.artifact_net10msi}}
+
       # make release
       - name: Create Release
         id: create_release
@@ -589,6 +634,16 @@ jobs:
           asset_name: ${{needs.JobBuild.outputs.artifact_net11xsc}}.zip
           asset_content_type: application/zip
 
+      - name: Upload Release Asset msi
+        uses: actions/upload-release-asset@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          upload_url: ${{ steps.create_release.outputs.upload_url }} # This pulls from the CREATE RELEASE step above, referencing it's ID to get its outputs object, which include a `upload_url`. See this blog post for more info: https://jasonet.co/posts/new-features-of-github-actions/#passing-data-to-future-steps
+          asset_path: ${{needs.JobBuild.outputs.artifact_net10msi}}/1Remote-net10-x64.msi
+          asset_name: 1Remote-${{needs.JobBuild.outputs.BuildVersion}}-net10-x64.msi
+          asset_content_type: application/octet-stream
+
       # set changelogs
       - uses: actions/setup-node@v4
         with:
@@ -635,6 +690,12 @@ jobs:
           files: ${{needs.JobBuild.outputs.artifact_net10xsc}}
           dest: ${{needs.JobBuild.outputs.artifact_net10xsc}}.zip
 
+      # download MSI installer built by JobBuild
+      - uses: actions/download-artifact@v4.1.7
+        with:
+          name: ${{needs.JobBuild.outputs.artifact_net10msi}}
+          path: ${{needs.JobBuild.outputs.artifact_net10msi}}
+
       # for 1Remote project
       # publish nightly with WebFreak001/deploy-nightly@v2.0.0
       - uses: WebFreak001/deploy-nightly@v2.0.0
@@ -657,4 +718,15 @@ jobs:
           asset_path: ${{needs.JobBuild.outputs.artifact_net10xsc}}.zip # path to archive to upload
           asset_name: ${{needs.JobBuild.outputs.artifact_net10x}}-nightly-$$-self-contained.zip # name to upload the release as, use $$ to insert date (YYYYMMDD) and 6 letter commit hash
           asset_content_type: application/zip # required by GitHub API
+          max_releases: 20 # optional, if there are more releases than this matching the asset_name, the oldest ones are going to be deleted
+
+      - uses: WebFreak001/deploy-nightly@v2.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }} # automatically provided by github actions
+        with:
+          upload_url: https://uploads.github.com/repos/1Remote/1Remote/releases/96075099/assets{?name,label} # find out this value by opening https://api.github.com/repos/<owner>/<repo>/releases in your browser and copy the full "upload_url" value including the {?name,label} part
+          release_id: 96075099 # same as above (id can just be taken out the upload_url, it's used to find old releases)
+          asset_path: ${{needs.JobBuild.outputs.artifact_net10msi}}/1Remote-net10-x64.msi # path to archive to upload
+          asset_name: 1Remote-${{needs.JobBuild.outputs.BuildVersion}}-net10-x64-nightly-$$.msi # name to upload the release as, use $$ to insert date (YYYYMMDD) and 6 letter commit hash
+          asset_content_type: application/octet-stream # required by GitHub API
           max_releases: 20 # optional, if there are more releases than this matching the asset_name, the oldest ones are going to be deleted

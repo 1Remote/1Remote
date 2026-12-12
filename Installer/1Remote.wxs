@@ -1,0 +1,46 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <!-- Build with: wix build -arch x64 -d "MsiVersion=1.3.1" -d "PublishDir=..." -d "IconPath=..." -out 1Remote.msi installer/1Remote.wxs -->
+  <Package Name="1Remote"
+           Manufacturer="1Remote Team"
+           Version="$(var.MsiVersion)"
+           UpgradeCode="e971be72-addd-469e-830e-78add32ee3cc"
+           Scope="perMachine"
+           Language="1033"
+           InstallerVersion="500">
+
+    <!-- same-version reinstall is allowed for nightly rebuilds; downgrade is blocked -->
+    <MajorUpgrade AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Icon Id="AppIcon" SourceFile="$(var.IconPath)" />
+    <Property Id="ARPPRODUCTICON" Value="AppIcon" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/1Remote/1Remote" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/1Remote/1Remote" />
+
+    <!-- app files harvested from the dotnet publish output folder -->
+    <StandardDirectory Id="ProgramFiles6432Folder">
+      <Directory Id="INSTALLFOLDER" Name="1Remote" />
+    </StandardDirectory>
+
+    <!-- start menu shortcut in its own folder, cleaned up on uninstall -->
+    <StandardDirectory Id="ProgramMenuFolder">
+      <Directory Id="ShortcutFolder" Name="1Remote">
+        <Component Id="StartMenuShortcutComponent" Guid="*">
+          <Shortcut Id="StartMenuShortcut"
+                    Name="1Remote"
+                    Description="1Remote - a remote session manager"
+                    Target="[INSTALLFOLDER]1Remote.exe"
+                    WorkingDirectory="INSTALLFOLDER" />
+          <RemoveFolder Id="RemoveShortcutFolder" On="uninstall" />
+          <RegistryValue Root="HKLM" Key="Software\1Remote\Installer" Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes" />
+        </Component>
+      </Directory>
+    </StandardDirectory>
+
+    <Feature Id="Main" Title="1Remote" Level="1">
+      <Files Include="$(var.PublishDir)\**" Directory="INSTALLFOLDER" />
+      <ComponentRef Id="StartMenuShortcutComponent" />
+    </Feature>
+  </Package>
+</Wix>

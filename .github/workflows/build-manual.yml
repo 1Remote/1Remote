@@ -21,6 +21,11 @@ on:
         type: boolean
         required: true
         default: true
+      msi:
+        description: 'Also build the MSI installer (net10)'
+        type: boolean
+        required: true
+        default: true
 
 jobs:
   ManualBuild:
@@ -136,6 +141,30 @@ jobs:
         with:
           name: 1Remote-${{env.BuildVersion}}-net10-x64-self-contained
           path: Ui/bin/Release/net10.0-windows-self-contained/publish/win-x64
+
+      # Build MSI installer from the net10 publish output (Installer/1Remote.wxs)
+      - name: Build MSI installer
+        if: ${{ (inputs.tfm == 'all' || inputs.tfm == 'net10') && inputs.msi == true }}
+        shell: pwsh
+        run: |
+          $env:PATH += ";$env:USERPROFILE\.dotnet\tools"
+          dotnet tool install --global wix --version 5.0.2
+          $publishDir = Join-Path $PWD "Ui\bin\Release\net10.0-windows\publish\win-x64"
+          $outDir = Join-Path $PWD "Installer\out"
+          New-Item -ItemType Directory -Force $outDir | Out-Null
+          wix build -arch x64 `
+            -d "MsiVersion=$env:MsiVersion" `
+            -d "PublishDir=$publishDir" `
+            -d "IconPath=$(Join-Path $PWD 'Ui\LOGO.ico')" `
+            -pdbtype none `
+            -out (Join-Path $outDir "1Remote-net10-x64.msi") `
+            (Join-Path $PWD "Installer\1Remote.wxs")
+      # artifact
+      - uses: actions/upload-artifact@v4
+        if: ${{ (inputs.tfm == 'all' || inputs.tfm == 'net10') && inputs.msi == true }}
+        with:
+          name: 1Remote-${{env.BuildVersion}}-net10-x64-msi
+          path: Installer/out/*.msi
 
       # Publish the application net11
       - name: Publish the application net11
