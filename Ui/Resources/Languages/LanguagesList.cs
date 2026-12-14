@@ -9,6 +9,7 @@ public static class LanguagesResources
         "es-ar.xaml",
         "fr-fr.xaml",
         "gl-es.xaml",
+        "hu-hu.xaml",
         "it-it.xaml",
         "ja-jp.xaml",
         "ko-kr.xaml",
