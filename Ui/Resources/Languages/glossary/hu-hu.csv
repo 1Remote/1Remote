@@ -1,0 +1,338 @@
+key;hu-hu
+language_code-ISO;hu-HU
+language_code-google;hu
+language_name;Magyar (hu-HU)
+Warning;Figyelmeztetés
+Error;Hiba
+Info;Információ
+OK;OK
+Exit;Kilépés
+Close;Bezárás
+Add;Hozzáadás
+Edit;Szerkesztés
+Save;Mentés
+Save as...;Mentés másként...
+Back;Vissza
+Delete;Törlés
+Cancel;Mégse
+Select;Kiválasztás
+Explore to...;Megnyitás...
+Previous;Előző
+Next;Következő
+Done;Kész
+Reset;Visszaállítás
+Import;Importálás
+Export;Exportálás
+Name;Név
+File Name;Fájlnév
+Test;Teszt
+Reconnect;Újracsatlakozás
+Dismiss;Bezárás
+Lock;Zárolás
+Always on top;Mindig legfelül
+Close all;Összes bezárása
+Rename;Átnevezés
+Connect;Kapcsolódás
+Connect (New window);Kapcsolódás (új ablakban)
+Note;Megjegyzés
+Share;Megosztás
+Copy;Másolás
+Enabled;Engedélyezve
+Helper;Segédprogram
+Preview;Előnézet
+Theme;Téma
+Color;Szín
+Color1;1. szín
+Color2;2. szín
+Background;Háttér
+Normal;Normál
+Lighter;Világosabb
+Darker;Sötétebb
+Font;Betűtípus
+Font size;Betűméret
+Themes;Témák
+Options;Beállítások
+About;Névjegy
+Language;Nyelv
+Startup;Indítás
+Tags;Címkék
+Press Enter to add a tag, which is used for grouping servers. By right-clicking on the tags on the homepage, you can filter or pin a specific tag.;"Nyomj Entert címke hozzáadásához; a címkék a kiszolgálók csoportosítására szolgálnak. A főoldali címkékre jobb gombbal kattintva szűrhetsz rájuk vagy rögzítheted őket."
+Icon;Ikon
+Hostname;Gépnév
+Target;Cél
+Port;Port
+User;Felhasználó
+Password;Jelszó
+Selected;Kiválasztva
+Custom;Egyéni
+All;Összes
+Protocol;Protokoll
+Cameras;Kamerák
+Upload;Feltöltés
+filter_mainwindow;Kulcsszó, vagy '#' + címkenév, illetve a 'Tab' billentyű
+Search (Ctrl+F);Keresés (Ctrl + F)
+hotkey_already_registered;A gyorsbillentyű már regisztrálva van
+hotkey_registered_fail;Nem sikerült regisztrálni a gyorsbillentyűt
+string_permission_denied;Hozzáférés megtagadva
+file_transmit_host_list_header_last_update;Utolsó frissítés
+Type;Típus
+file_transmit_host_list_header_size;Méret
+file_transmit_host_message_preview_over_size;Ez az elem nagyobb 1 MB-nál. Biztosan meg szeretnéd nyitni?
+file_transmit_host_message_files_download_to;Válassz mappát a mentéshez
+file_transmit_host_message_files_download_to_dir;Mappa használata
+file_transmit_host_message_select_files_to_upload;Válaszd ki a feltöltendő fájlokat
+file_transmit_host_command_refresh;Frissítés (F5)
+Create a folder;Mappa létrehozása
+file_transmit_host_command_upload;Feltöltés (Ctrl + V)
+file_transmit_host_command_select_files_upload;Fájlok kiválasztása feltöltéshez
+file_transmit_host_command_select_folder_upload;Mappa kiválasztása feltöltéshez
+file_transmit_host_command_delete;Törlés (Del)
+file_transmit_host_command_save_to;Mentés ide... (Ctrl + S)
+file_transmit_host_warning_same_names_title;Felülírás vagy mégse
+file_transmit_host_warning_same_names;A célhelyen {0} azonos nevű fájl található. Folytatod?
+host_reconecting_info;Újracsatlakozás...
+system_options_general_title;Általános
+Run automatically at OS startup;Indítás automatikusan a rendszerrel (kis méretben)
+Confirm before closing;Megerősítés bezárás előtt
+Show current session icon instead of the app icon when connected;Kapcsolódáskor az alkalmazás ikonja helyett az aktuális munkamenet ikonjának megjelenítése
+system_options_general_log_file_path;Naplófájl
+system_options_quick_match_providers;Kulcsszóillesztők
+Launcher;Indító
+system_options_quick_launcher_enable;Indító engedélyezése
+system_options_quick_launcher_hotkey;Gyorsbillentyű
+system_options_data_security_database;Adatbázis
+Caution: Your data will be saved unencrypted!;Figyelem: az adataid titkosítás nélkül lesznek mentve!
+system_options_data_security_info_data_processing;Adatok feldolgozása. Ne zárd be az alkalmazást!
+Duplicate;Másolat készítése
+server_card_operate_copy_address;Gépnév másolása a vágólapra
+server_card_operate_copy_username;Felhasználónév másolása a vágólapra
+server_card_operate_copy_password;Jelszó másolása a vágólapra
+confirm_to_delete;Biztosan törlöd?
+confirm_to_delete_selected;Biztosan törlöd az összes kijelölt elemet?
+import_server_dialog_title;Fájl kiválasztása
+import_from_json;JSON importálása
+import_from_mremoteng_csv;mRemoteNG CSV importálása
+import_from_rdp_file;*.rdp importálása
+import_from_sqlite_db;PRemoteM-adatbázis importálása
+import_done_0_items_added;Sikeres importálás, hozzáadott elemek: {0}.
+import_failure_with_data_format_error;Hibás adatformátum!
+server_editor_different_options;<eltérő beállítások>
+server_editor_bulk_editing;Tömeges szerkesztés
+server_editor_bulk_editing_title;Tömeges szerkesztés folyamatban:
+server_editor_multi_selected_count;Kijelölt elemek száma:
+server_editor_group_title_common;Közös
+Connection Info;Kapcsolat adatai
+Connection Settings;Kapcsolat
+server_editor_group_title_display;Megjelenítés
+server_editor_group_title_advantage;Speciális beállítások
+server_editor_group_title_gateway;RD Gateway-kiszolgáló
+server_editor_tags_tag;Több érték is megadható, vesszővel (',') elválasztva
+Script before connect;Parancsfájl kapcsolódás előtt
+Hide script window;Parancsfájl ablakának elrejtése (hosszú futás esetén nem ajánlott)
+Script after disconnected;Parancsfájl bontás után
+Run bat before connect;BAT-fájl futtatása kapcsolódás előtt (pl. 'C:\OpenSshTunneling.bat')
+Run bat after disconnected;BAT-fájl futtatása bontás után (pl. 'C:\CloseSshTunneling.bat')
+Use private key;Privát kulcs használata
+Private key;Privát kulcs
+Open SFTP when connected;SFTP megnyitása kapcsolódáskor
+Open SFTP;SFTP megnyitása
+server_editor_display_full_screen_flag;Távoli asztal teljes képernyőn
+server_editor_display_full_screen_flag_window;Letiltás
+server_editor_display_full_screen_flag_full_screen;Engedélyezés (egy monitor)
+server_editor_display_full_screen_flag_all_screens;Engedélyezés (több monitor)
+Display the connection bar when use the full screen;Kapcsolatsáv megjelenítése teljes képernyős módban
+Pin the connection bar by default;Kapcsolatsáv alapértelmezett rögzítése
+New session always use full screen;Az új munkamenet mindig teljes képernyőn induljon
+New session use full screen if the last session is full screen;Az új munkamenet is teljes képernyőn induljon, ha az előző is úgy futott
+Resolution;Felbontás
+Fit to window;Ablakhoz igazítás (támogatott: Windows Server 2012 R2 vagy újabb)
+Custom resolution (stretch);Egyéni felbontás (nyújtott)
+Custom resolution (fixed);Egyéni felbontás (rögzített)
+Full-screen resolution (stretch);Teljes képernyős felbontás (nyújtott)
+Full-screen resolution (fixed);Teljes képernyős felbontás (rögzített)
+Scale;Méretezés
+server_editor_display_rdp_performance;Teljesítmény
+server_editor_display_rdp_performance_auto;Automatikus (a kapcsolat sebessége alapján)
+server_editor_display_rdp_performance_high;Magas (32 bites színmélység, minden funkcióval)
+server_editor_display_rdp_performance_middle;Közepes (16 bites színmélység, csak betűsimítással és asztali kompozícióval)
+server_editor_display_rdp_performance_low;Alacsony (8 bites színmélység, funkciók nélkül)
+server_editor_advantage_admin;Kiszolgáló felügyeletéhez
+server_editor_advantage_resources;Erőforrások
+server_editor_advantage_clipboard;Vágólap
+server_editor_advantage_key_combinations;Billentyűkombinációk
+server_editor_advantage_disk_drives;Meghajtók
+Drives plug in later;Meghajtók későbbi csatlakoztatása
+server_editor_advantage_sounds;Hangok
+server_editor_advantage_sounds_disabled;Letiltva
+server_editor_advantage_sounds_on_local;Lejátszás helyben
+server_editor_advantage_sounds_on_remote;Lejátszás távolról
+server_editor_advantage_sound_quality;Hangminőség
+server_editor_advantage_sound_quality_dynamic;Dinamikus
+server_editor_advantage_sound_quality_medium;Közepes
+server_editor_advantage_sound_quality_high;Magas
+server_editor_advantage_audio_capture;Hangrögzítés
+server_editor_advantage_ports;Portok
+server_editor_advantage_printers;Nyomtatók
+server_editor_advantage_smart_cards;Intelligens kártyák
+server_editor_advantage_ssh_version;SSH-verzió
+server_editor_advantage_ssh_startup_auto_command;Automatikus parancs
+server_editor_advantage_ssh_startup_auto_kitty_session_tip;Külső beállítások használatához válassz ki egy KiTTY-munkamenetfájlt
+server_editor_advantage_sftp_startup_path;Kezdőkönyvtár
+server_editor_gateway_mode;Kapcsolat
+server_editor_gateway_mode_automatically_detect;RD Gateway-kiszolgáló beállításainak automatikus felismerése
+server_editor_gateway_mode_use_these;A következő RD Gateway-kiszolgáló beállításainak használata
+server_editor_gateway_mode_do_not_use;Ne használj RD Gateway-kiszolgálót
+server_editor_gateway_server_host_name;Gépnév
+server_editor_gateway_logon_method;Bejelentkezési mód
+server_editor_gateway_logon_method_psw;Jelszó
+server_editor_gateway_logon_method_smart_card;Intelligens kártya
+server_editor_gateway_bypass_gateway_for_local_address;RD Gateway megkerülése helyi címek esetén
+How to select the specified monitors;A megadott monitorok kiválasztása
+mstsc.exe mode;mstsc.exe mód
+In this mode RDP will start the session in the way mstsc.exe xxxx.rdp in CMD, it can offer more custom parameters.;Ebben a módban az RDP a CMD-ben kiadott 'mstsc.exe xxxx.rdp' parancshoz hasonlóan indítja a munkamenetet, így további paraméterek adhatók meg.
+Note: This mode will be automatically enabled if there are 2+ monitors with different display scaling on your PC and you selected the full screen mode.;Megjegyzés: ez a mód automatikusan bekapcsol, ha legalább két monitorod van eltérő méretezéssel, és a teljes képernyős módot választottad.
+Additional settings;További beállítások
+Preview rdp file;RDP-fájl előnézete
+Check monitor number;Monitorok számának ellenőrzése
+server_editor_remote_app_name;Alkalmazás neve
+server_editor_remote_app_name_tag;Az alkalmazás neve (pl. hello)
+server_editor_remote_app_fullname;Alkalmazás elérési útja
+server_editor_remote_app_fullname_tag;A teljes EXE-útvonal a kiszolgálón (pl. C:\Apps\hello.exe)
+about_page_how_to_use;Használati útmutató
+about_page_feedback;Visszajelzés
+guidance_introduce;A 1Remote segítségével bárhol és bármikor távoli munkamenetet indíthatsz.
+guidance_feature_launcher_key;az indító megnyitása
+guidance_feature_launcher_select;elem kiválasztása
+guidance_feature_launcher_connect;kapcsolódás
+guidance_feature_launcher_menu;menü megnyitása
+guidance_feature_tab_demo;Áthelyezhető, leválasztható és dokkolható távoli munkamenetek RDP-, SSH-, VNC- és SFTP-kapcsolatokhoz...
+guidance_feature_start_setting1;Az első használat előtt ellenőrizd a beállításokat.
+guidance_feature_start_setting2;Ezeket a beállításokat később a Beállítások menüben módosíthatod.
+Portable mode;Hordozható mód
+Profile is saved where executable is located;A profil a programfájl mappájába kerül
+Install for current windows account;Telepítés az aktuális Windows-fiókhoz
+Profile is saved in your Windows AppData folder;A profil a Windows AppData mappájába kerül
+word_oops;Hoppá...
+error_report_unexpected_error_occurred;Váratlan hiba történt. A hiba részletei alább láthatók:
+error_report_to_clipboard;Másolás a vágólapra
+error_report_please_help_us_improve;Segítsd a 1Remote fejlesztését a hiba bejelentésével.
+error_report_how_help_us_improve;Másold ki a hibaüzenetet, majd válassz egy bejelentési módot.
+error_report_send_by_email;Küldés e-mailben
+error_report_send_by_github;Küldés GitHubon
+logo_selector_open_file_dialog_title;Kép kiválasztása
+Default;Alapértelmezett
+Exe path;EXE elérési útja
+Cmd parameter;Parancssori paraméter
+New runner name;Új futtató neve
+Can not be empty!;Nem lehet üres!
+Hosting;Beágyazás
+Hosting this exe in 1Remote tab view?;Beágyazod ezt az EXE-t a 1Remote lapnézetébe?
+Caution: some exe can not be hosted in 1Remote.;Figyelem: egyes programok nem ágyazhatók be a 1Remote felületébe. Teszteld előzetesen.
+Show environment variables;Környezeti változók megjelenítése
+Add environment variables;Környezeti változók hozzáadása
+write permissions alert;"Nincs írási jogosultságod a(z) `{0}` könyvtárhoz!
+Próbáld meg a következőket:
+1. Indítsd rendszergazdaként.
+2. Módosítsd a könyvtár vagy a fájl jogosultságait.
+3. Helyezd át a 1Remote-ot egy másik mappába."
+Follow system;Rendszerbeállítás követése (támogatott: Windows Server 2012 R2 vagy újabb)
+tag_tooltips;Kattintás: címke szűrőként való beállítása{0}Ctrl + kattintás: címke hozzáadása a bevonási listához {0}Alt + kattintás: címke hozzáadása a kizárási listához
+Are you sure you want to close the connection?;Biztosan bontod a kapcsolatot?
+Hi there,;Szia!
+I hope that you find this app useful. If you would like to support my work, you can buy me a coffee or give a nice review. Thanks!;Remélem, hasznosnak találod az alkalmazást. Ha támogatnád a munkámat, meghívhatsz egy kávéra vagy írhatsz egy kedves értékelést. Köszönöm!
+Give suggestions;Javaslat küldése
+Buy a coffee;Meghívás egy kávéra
+Give nice review;Értékelés írása
+Do not show this again in current version;Ne jelenjen meg újra ebben a verzióban
+User profile;Felhasználói profil
+Selected runner;Kiválasztott futtató
+Login with password;Bejelentkezés jelszóval
+Login with ssh private key;Bejelentkezés SSH-privát kulccsal
+Supports the Putty-key only;Csak PuTTY-kulcsot támogat
+Supports the OpenSSH format key only with the internal SFTP client.;OpenSSH-formátumú kulcs csak a beépített SFTP-klienssel használható.
+Supports the OpenSSH format key and Putty-key with WinSCP.;OpenSSH-formátumú és PuTTY-kulcs is használható WinSCP-vel.
+Environment variables;Környezeti változók
+Before runner start the environment variables will be set;A futtató indítása előtt a környezeti változók beállításra kerülnek
+Data Source name;Adatforrás neve
+Please select a Data Source;Válassz adatforrást
+Test connection;Kapcsolat tesztelése
+Show XXX button;`{0}` gomb megjelenítése
+Show recently used here;A legutóbb használtak megjelenítése itt
+Hide recently used;Legutóbb használtak elrejtése
+Leave blank to inherit the default value;Hagyd üresen az alapértelmezett érték örökléséhez
+Alternative;Alternatíva
+with alternative;alternatívával
+Automatic address switching;Automatikus címváltás
+Availability detection;Elérhetőség ellenőrzése
+Check if address is available before connect;Kapcsolódás előtt ellenőrizd a cím elérhetőségét
+When the default host or port is unavailable the alternate addresses will be tried in sequence;Ha az alapértelmezett gép vagy port nem érhető el, a rendszer sorban megpróbálja az alternatív címeket
+support multi-address multi-account;Több cím és több fiók támogatása
+We are not able to connect to xxx;Nem sikerült kapcsolódni ehhez: `{0}`!
+XXX is already existed!;`{0}` már létezik!
+XXX is not existed!;`{0}` nem létezik!
+Show credentials info;Hitelesítési adatok megjelenítése
+Sorting;Rendezés
+Sort by drag;Rendezés húzással
+We can not connect database:;Nem lehet kapcsolódni az adatbázishoz:
+We can not create tables on database:;Nem lehet táblákat létrehozni az adatbázisban:
+We can not insert into database:;Nem lehet adatot beszúrni az adatbázisba:
+We can not update on database:;Nem lehet adatot frissíteni az adatbázisban:
+We can not read from database:;Nem lehet adatot olvasni az adatbázisból:
+We can not select from database:;Nem lehet adatot lekérdezni az adatbázisból:
+We can not delete from database:;Nem lehet adatot törölni az adatbázisból:
+because:;mert:
+Pause;Szünet
+Updating;Frissítés folyamatban
+Reconnecting;Újracsatlakozás
+Next update check;Következő frissítés-ellenőrzés
+Next auto reconnect;Következő automatikus újracsatlakozás
+Pin;Rögzítés
+Unpin;Rögzítés feloldása
+This is your list of tags. Right click for a context menu to pin them on header.;Ez a címkék listája. Kattints jobb gombbal a címkére, majd rögzítsd a fejlécen a helyi menüből.
+Create desktop shortcut;Asztali parancsikon létrehozása
+Success;Sikeres
+Failed;Sikertelen
+Please complete the windows credentials verification;Végezd el a Windows-hitelesítést
+Enter your credentials;Add meg a hitelesítési adataidat
+Before proceeding with sensitive operations, we need to make sure it is you.;Bizalmas művelet előtt ellenőriznünk kell, hogy valóban te vagy az.
+Verification failed. Please try again.;Az ellenőrzés nem sikerült. Próbáld újra.
+Security;Biztonság
+Windows credentials verification is required to view passwords;A jelszavak megtekintéséhez Windows-hitelesítés szükséges
+Not existed;Nem létezik
+Not a number;Nem szám
+Optional;Nem kötelező
+Nullable;Üresen hagyható
+Selections;Választási lehetőségek
+Const value;Állandó érték
+Description;Leírás
+Prefix;Előtag
+append blank after prefix;Szóköz hozzáfűzése az előtag után
+append blank after value;Szóköz hozzáfűzése az érték után
+Do you want to replace the current parameter list with preset value?;Lecseréled az aktuális paraméterlistát az előre beállított értékre?
+One option per line;Soronként egy lehetőség
+Use vertical lines to separate descriptions;A leírások elválasztásához használj függőleges vonalat (érték|leírás)
+Automatically focus on the content when selecting a tab;Lap kiválasztásakor automatikusan a tartalomra álljon a fókusz
+Copy the port along with the address when copying;A cím másolásakor a port is legyen másolva
+Place the close button on the left side to prevent accidental touches;A véletlen kattintások elkerülésére a bezárás gomb a bal oldalon legyen
+Ask for password when open connect;Jelszó kérése a kapcsolat megnyitásakor
+Remember the information above;A fenti adatok megjegyzése
+Quick Connect;Gyorskapcsolat
+Allow Quick Connect to save entered address information;A Gyorskapcsolat mentheti a megadott címadatokat
+Yes;Igen
+No;Nem
+Click on the icon above to change it to your own image;Kattints a fenti ikonra a saját képed beállításához
+Always open in new window;Mindig új ablakban nyíljon meg
+Set focus to local desktop when the mouse is moved out of RDP desktop;A helyi asztal kapja meg a fókuszt, ha az egér elhagyja az RDP-asztalt
+Close button behavior;A bezárás gomb működése
+Minimize to system tray;Kis méret a tálcára
+Credentials;Hitelesítési adatok
+Credentials Vault;Hitelesítési adatok tárolója
+Select credentials within the same database;Hitelesítési adatok kiválasztása ugyanabból az adatbázisból
+Reset main window location;Főablak helyzetének visszaállítása
+New server;Új kiszolgáló
+Delete folder XXXX and move its contents to parent folder;Törlöd a(z) `{0}` mappát, és áthelyezed a tartalmát a szülőmappába?
+ListViewMode;Nézet
+ListViewMode_List;Lista
+ListViewMode_Card;Kártyák
+ListViewMode_Tree;Fa
+Do not check for new version;Ne keressen új verziót
