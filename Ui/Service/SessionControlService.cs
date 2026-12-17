@@ -146,9 +146,13 @@ namespace _1RM.Service
                 if (win is TabWindowView tab)
                 {
                     var serverId = server.Id;
-                    var s = tab.GetViewModel().Items.FirstOrDefault(x => x.Content?.ProtocolServer?.BuildConnectionId() == connectionId);
-                    if (s != null)
-                        tab.GetViewModel().SelectedItem = s;
+                    // TabWindowViewModel.SelectedItem touches the window handle, so it must run on the UI thread
+                    Execute.OnUIThreadSync(() =>
+                    {
+                        var s = tab.GetViewModel().Items.FirstOrDefault(x => x.Content?.ProtocolServer?.BuildConnectionId() == connectionId);
+                        if (s != null)
+                            tab.GetViewModel().SelectedItem = s;
+                    });
                 }
 
                 if (win.IsClosed)
