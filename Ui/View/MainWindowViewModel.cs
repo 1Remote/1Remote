@@ -65,27 +65,32 @@ namespace _1RM.View
                 {
                     IoC.Get<ConfigurationService>().General.ServerViewStatus = value;
                     IoC.Get<ConfigurationService>().Save();
-                    // When switching to TreeView, force rebuild the tree to ensure data is displayed
-                    ActiveServerViewModel?.Release();
+                    ServerPageViewModelBase nextViewModel;
                     switch (value)
                     {
                         case EnumServerViewStatus.Card:
                         case EnumServerViewStatus.List:
                             {
                                 var vm = IoC.Get<ServerListPageViewModel>();
-                                ActiveServerViewModel = vm;
                                 vm.CurrentViewInListPage = value;
+                                nextViewModel = vm;
                                 break;
                             }
                         case EnumServerViewStatus.Tree:
                             {
-                                ActiveServerViewModel = IoC.Get<ServerTreeViewModel>();
+                                nextViewModel = IoC.Get<ServerTreeViewModel>();
                                 break;
                             }
                         default:
                             throw new ArgumentOutOfRangeException(nameof(value), value, null);
                     }
-                    RaisePropertyChanged(nameof(ActiveServerViewModel));
+                    // List and card use the same view model and keep its selection subscriptions.
+                    if (ActiveServerViewModel != nextViewModel)
+                    {
+                        ActiveServerViewModel?.Release();
+                        ActiveServerViewModel = nextViewModel;
+                        RaisePropertyChanged(nameof(ActiveServerViewModel));
+                    }
                 }
                 Execute.OnUIThread(() =>
                 {

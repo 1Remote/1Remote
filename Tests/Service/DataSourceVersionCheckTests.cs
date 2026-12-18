@@ -29,6 +29,7 @@ namespace Tests.Service
         {
             // simulates the db stored UpdateTimestamp_<table> value; 0 = row missing
             public long DataVersion { get; set; }
+            public long PinRevision { get; set; }
             public Func<List<ProtocolBase>> ServersProvider { get; set; } = () => new List<ProtocolBase>();
             public int GetServersCallCount { get; private set; }
 
@@ -46,7 +47,7 @@ namespace Tests.Service
                 => ResultSelects<Credential>.Success(new List<Credential>());
 
             public override ResultLong GetTableUpdateTimestamp(string tableName, bool closeInEnd = true)
-                => ResultLong.Success(DataVersion);
+                => ResultLong.Success(tableName == ListPinsRevision ? PinRevision : DataVersion);
 
             public override Result SetTableUpdateTimestamp(string tableName, long time = -1, bool closeInEnd = true)
             {
@@ -64,6 +65,7 @@ namespace Tests.Service
             public override Result UpdateServer(ProtocolBase server, long dataVersion) => Unused();
             public override Result UpdateServer(IEnumerable<ProtocolBase> servers, long dataVersion) => Unused();
             public override Result DeleteServer(IEnumerable<string> ids) => Unused();
+            public override Result SetServerPins(IEnumerable<string> ids, bool pinned) => Unused();
             public override Result AddCredential(ref Credential credential) => Unused();
             public override Result UpdateCredential(Credential credential, List<ProtocolBaseWithAddressPortUserPwd>? relatedProtocols = null) => Unused();
             public override Result DeleteCredential(IEnumerable<string> names, List<ProtocolBaseWithAddressPortUserPwd>? relatedProtocols = null) => Unused();
@@ -99,6 +101,29 @@ namespace Tests.Service
             source.Database_OpenConnection();
             Assert.Equal(EnumDatabaseStatus.OK, source.Status);
             source.GetServers(force: true);
+        }
+
+        [Fact]
+        public void NeedRead_DetectsPinChangeDuringServerReadWithUnchangedDataVersion()
+        {
+            WithDispatcher(() =>
+            {
+                var source = new TestVersionDataSource();
+                WarmUpAndRead(source);
+                Assert.False(source.NeedRead(TableServer.TABLE_NAME));
+
+                source.Db.ServersProvider = () =>
+                {
+                    source.Db.PinRevision++;
+                    return new List<ProtocolBase>();
+                };
+                source.GetServers(force: true);
+                Assert.True(source.NeedRead(TableServer.TABLE_NAME));
+
+                source.Db.ServersProvider = () => new List<ProtocolBase>();
+                source.GetServers();
+                Assert.False(source.NeedRead(TableServer.TABLE_NAME));
+            });
         }
 
         [Fact]
