@@ -374,10 +374,11 @@ namespace _1RM.View.Host.ProtocolHosts
                         Icon = TransmitItemIconCache.GetDictIcon(),
                     };
                     RemoteItems.Add(newFolder);
+                    view.ScrollIntoView(newFolder);
                 };
                 aMenu.Items.Add(menu);
             }
-            
+
             // Add DateTime format selection submenu
             {
                 var configService = IoC.TryGet<ConfigurationService>();
