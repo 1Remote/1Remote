@@ -339,6 +339,27 @@ namespace _1RM.Service
                     newCredential.Name = $"{protocol.DisplayName} ({assignCredentialName})";
             }
 
+            {
+                if (protocol.IsPromptBeforeConnect == true
+                    && !(protocol is LocalApp app && app.ShowAddressInput() == false))
+                {
+                    // UIスレッドでモーダルダイアログを表示し、ユーザーに入力・確認してもらう
+                    var promptResult = await PromptForTargetAddressAsync(protocol, newCredential);
+                    if (promptResult == null)
+                    {
+                        // ユーザーがダイアログをキャンセルした場合は接続を中止
+                        return null;
+                    }
+
+                    // 確定した Address と Port を今回の接続用 Credential に反映
+                    newCredential.Address = promptResult.Value.Address;
+                    newCredential.Port = promptResult.Value.Port;
+
+                    // 次回起動時の初期値（LastUsedAddress）として保存したい場合はここで更新
+                    // （後述の保存方針に合わせて実装）
+                }
+            }
+
             // check if it needs to ping before connect
             bool isPingBeforeConnect = protocol.IsPingBeforeConnect == true
                                        // do not ping if rdp protocol and gateway is used
@@ -350,13 +371,15 @@ namespace _1RM.Service
                                                   // if none of the alternate credential has host or port，then disabled `AutoAlternateAddressSwitching`
                                                   && protocol.AlternateCredentials.Any(x => !string.IsNullOrEmpty(x.Address) || !string.IsNullOrEmpty(x.Port));
 
-            if (
-                // if both `IsPingBeforeConnect` and `IsAutoAlternateAddressSwitching` are false, then return directly
-                (isPingBeforeConnect == false && isAutoAlternateAddressSwitching == false)
-                // if LocalApp protocol are not showing address input, then return directly
-                || (protocol is LocalApp app && app.ShowAddressInput() == false))
             {
-                return newCredential;
+                if (
+                    // if both `IsPingBeforeConnect` and `IsAutoAlternateAddressSwitching` are false, then return directly
+                    (isPingBeforeConnect == false && isAutoAlternateAddressSwitching == false)
+                    // if LocalApp protocol are not showing address input, then return directly
+                    || (protocol is LocalApp app && app.ShowAddressInput() == false))
+                {
+                    return newCredential;
+                }
             }
 
             // a quick test for the first credential, if pass return directly to avoid window pop
