@@ -28,6 +28,17 @@
 
         <Grid Style="{StaticResource EditorRowGrid}">
             <StackPanel Orientation="Horizontal">
+                <TextBlock Style="{StaticResource EditorRowGridTitle}" Text=""></TextBlock>
+                <Grid Style="{StaticResource EditorRowGridInput}">
+                    <CheckBox Content="Prompt for address on connect" 
+                              IsChecked="{Binding New.IsPromptBeforeConnect}"
+                              Margin="0 5 0 0"></CheckBox>
+                </Grid>
+            </StackPanel>
+        </Grid>
+
+        <Grid Style="{StaticResource EditorRowGrid}">
+            <StackPanel Orientation="Horizontal">
                 <TextBlock Style="{StaticResource EditorRowGridTitle}" Text="{DynamicResource 'Availability detection'}"></TextBlock>
                 <Grid Style="{StaticResource EditorRowGridInput}">
                     <CheckBox Content="{DynamicResource 'Check if address is available before connect'}" 
@@ -36,6 +47,6 @@
                 </Grid>
             </StackPanel>
         </Grid>
-        
+
     </StackPanel>
 </UserControl>

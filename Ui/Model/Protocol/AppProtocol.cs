@@ -21,6 +21,7 @@ namespace _1RM.Model.Protocol
             base.UserName = "";
             base.Password = "";
             base.PrivateKey = "";
+            base.IsPromptBeforeConnect = false;
             base.IsPingBeforeConnect = false;
         }
 

@@ -70,6 +70,15 @@ namespace _1RM.Model.Protocol.Base
         }
 
 
+        private bool? _isPromptBeforeConnect = false;
+        [DefaultValue(false)]
+        [JsonProperty(DefaultValueHandling = DefaultValueHandling.Populate, NullValueHandling = NullValueHandling.Ignore)]
+        public bool? IsPromptBeforeConnect
+        {
+            get => _isPromptBeforeConnect;
+            set => SetAndNotifyIfChanged(ref _isPromptBeforeConnect, value);
+        }
+
         private bool? _isPingBeforeConnect = true;
         [DefaultValue(true)]
         [JsonProperty(DefaultValueHandling = DefaultValueHandling.Populate, NullValueHandling = NullValueHandling.Ignore)]

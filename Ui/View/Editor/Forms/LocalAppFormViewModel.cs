@@ -160,6 +160,20 @@ namespace _1RM.View.Editor.Forms
         public string Demo => New.GetExePath() + " " + New.GetArguments(true);
 
 
+        public bool? IsPromptBeforeConnect
+        {
+            get => New.IsPromptBeforeConnect;
+            set
+            {
+                if (New.IsPromptBeforeConnect != value)
+                {
+                    New.IsPromptBeforeConnect = value;
+                    RaisePropertyChanged();
+                }
+            }
+        }
+
+
         public bool? IsPingBeforeConnect
         {
             get => New.IsPingBeforeConnect;
@@ -270,6 +284,7 @@ namespace _1RM.View.Editor.Forms
             if (RequiredHostName && !tmpRequiredHostName)
             {
                 Address = "";
+                IsPromptBeforeConnect = false;
                 IsPingBeforeConnect = false;
                 IsAutoAlternateAddressSwitching = false;
             }
