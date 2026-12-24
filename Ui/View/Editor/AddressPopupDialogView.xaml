@@ -89,7 +89,7 @@
                              InputMethod.IsInputMethodEnabled="False" InputScope="Number"></TextBox>
                 </Grid>
 
-                <StackPanel Grid.Row="2" Orientation="Horizontal" VerticalAlignment="Bottom" HorizontalAlignment="Center" Height="35">
+                <StackPanel Grid.Row="2" Orientation="Horizontal" VerticalAlignment="Bottom" HorizontalAlignment="Center" Height="35" Margin="0,0,0,10">
                     <Button Name="BtnOK" Command="{Binding CmdOK}" Padding="15 2" Content="{DynamicResource OK}" IsDefault="True"></Button>
                 </StackPanel>
             </Grid>
