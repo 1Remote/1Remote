@@ -339,24 +339,24 @@ namespace _1RM.Service
                     newCredential.Name = $"{protocol.DisplayName} ({assignCredentialName})";
             }
 
+            // "Prompt for address on connect" feature
             {
                 if (protocol.IsPromptBeforeConnect == true
                     && !(protocol is LocalApp app && app.ShowAddressInput() == false))
                 {
-                    // UIスレッドでモーダルダイアログを表示し、ユーザーに入力・確認してもらう
+                    // Use a modal dialog box to prompt the user to enter or confirm information
                     var promptResult = await PromptForTargetAddressAsync(protocol, newCredential);
                     if (promptResult == null)
                     {
-                        // ユーザーがダイアログをキャンセルした場合は接続を中止
+                        // Abort this connection if the user cancels the dialog
                         return null;
                     }
 
-                    // 確定した Address と Port を今回の接続用 Credential に反映
+                    // Reflect the confirmed Address and Port in the Credential for this connection
                     newCredential.Address = promptResult.Value.Address;
                     newCredential.Port = promptResult.Value.Port;
 
-                    // 次回起動時の初期値（LastUsedAddress）として保存したい場合はここで更新
-                    // （後述の保存方針に合わせて実装）
+                    // If desired, put the code here to save these values as the default for the next time the app starts
                 }
             }
 
