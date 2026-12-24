@@ -1,6 +1,4 @@
-﻿using System.Windows;
-using System.Windows.Input;
-using _1RM.Service.Locality;
+﻿using System.Windows.Input;
 using _1RM.View.Utils.MaskAndPop;
 using Shawn.Utils.Wpf;
 

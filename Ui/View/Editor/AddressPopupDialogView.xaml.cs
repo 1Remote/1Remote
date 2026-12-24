@@ -1,13 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Windows;
-using System.Windows.Input;
-using _1RM.Model;
-using _1RM.Model.Protocol;
-using _1RM.Model.Protocol.Base;
-using Shawn.Utils.Wpf;
-using Shawn.Utils.Wpf.FileSystem;
-using Shawn.Utils.WpfResources.Theme.Styles;
+﻿using Shawn.Utils.WpfResources.Theme.Styles;
 
 namespace _1RM.View.Editor
 {
@@ -19,13 +10,6 @@ namespace _1RM.View.Editor
         public AddressPopupDialogView()
         {
             InitializeComponent();
-            //PreviewKeyUp += (sender, e) =>
-            //{
-            //    if (e.Key == Key.Escape)
-            //    {
-            //        BtnQuit.Command.Execute(null);
-            //    }
-            //};
         }
     }
 }
