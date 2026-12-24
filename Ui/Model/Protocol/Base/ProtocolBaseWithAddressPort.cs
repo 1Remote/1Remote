@@ -76,7 +76,11 @@ namespace _1RM.Model.Protocol.Base
         public bool? IsPromptBeforeConnect
         {
             get => _isPromptBeforeConnect;
-            set => SetAndNotifyIfChanged(ref _isPromptBeforeConnect, value);
+            set
+            {
+                SetAndNotifyIfChanged(ref _isPromptBeforeConnect, value);
+                RaisePropertyChanged(nameof(Address));
+            }
         }
 
         private bool? _isPingBeforeConnect = true;
@@ -159,7 +163,7 @@ namespace _1RM.Model.Protocol.Base
                 {
                     case nameof(Address):
                         {
-                            if (this.ShowAddressInput() && string.IsNullOrWhiteSpace(Address))
+                            if (this.ShowAddressInput() && IsPromptBeforeConnect != true && string.IsNullOrWhiteSpace(Address))
                             {
                                 return IoC.Translate(LanguageService.CAN_NOT_BE_EMPTY);
                             }
