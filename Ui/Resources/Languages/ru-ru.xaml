@@ -333,4 +333,5 @@
     <s:String x:Key="ListViewMode_Card">Card</s:String>
     <s:String x:Key="ListViewMode_Tree">Tree</s:String>
     <s:String x:Key="Do not check for new version">Не проверять наличие новой версии</s:String>
+    <s:String x:Key="Prompt for address on connect">Запросить адрес при подключении</s:String>
 </ResourceDictionary>

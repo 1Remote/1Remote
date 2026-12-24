@@ -333,4 +333,5 @@
     <s:String x:Key="ListViewMode_Card">Kártyák</s:String>
     <s:String x:Key="ListViewMode_Tree">Fa</s:String>
     <s:String x:Key="Do not check for new version">Ne keressen új verziót</s:String>
+    <s:String x:Key="Prompt for address on connect">Cím kérése csatlakozáskor</s:String>
 </ResourceDictionary>

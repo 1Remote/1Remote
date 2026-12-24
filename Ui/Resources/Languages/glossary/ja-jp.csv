@@ -337,4 +337,5 @@ ListViewMode;表示
 ListViewMode_List;リスト
 ListViewMode_Card;カード
 ListViewMode_Tree;ツリー
-Do not check for new version;
+Do not check for new version;新しいバージョンを確認しない
+Prompt for address on connect;接続時にアドレスの入力を促す

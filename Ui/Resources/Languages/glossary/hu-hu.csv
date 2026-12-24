@@ -336,3 +336,4 @@ ListViewMode_List;Lista
 ListViewMode_Card;Kártyák
 ListViewMode_Tree;Fa
 Do not check for new version;Ne keressen új verziót
+Prompt for address on connect;

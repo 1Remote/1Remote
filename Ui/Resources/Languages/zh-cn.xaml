@@ -333,4 +333,5 @@
     <s:String x:Key="ListViewMode_Card">卡片</s:String>
     <s:String x:Key="ListViewMode_Tree">树形</s:String>
     <s:String x:Key="Do not check for new version">不检查新版本</s:String>
+    <s:String x:Key="Prompt for address on connect">连接时提示输入地址</s:String>
 </ResourceDictionary>

@@ -333,4 +333,5 @@
     <s:String x:Key="ListViewMode_Card">Karta</s:String>
     <s:String x:Key="ListViewMode_Tree">Drzewo</s:String>
     <s:String x:Key="Do not check for new version">Nie sprawdzaj dostępności nowej wersji</s:String>
+    <s:String x:Key="Prompt for address on connect">Zapytaj o adres podczas łączenia</s:String>
 </ResourceDictionary>

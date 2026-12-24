@@ -336,3 +336,4 @@ ListViewMode_List;Liste
 ListViewMode_Card;Karte
 ListViewMode_Tree;Baum
 Do not check for new version;
+Prompt for address on connect;

@@ -332,5 +332,6 @@
     <s:String x:Key="ListViewMode_List">リスト</s:String>
     <s:String x:Key="ListViewMode_Card">カード</s:String>
     <s:String x:Key="ListViewMode_Tree">ツリー</s:String>
-    <s:String x:Key="Do not check for new version">新しいバージョンをチェックしない</s:String>
+    <s:String x:Key="Do not check for new version">新しいバージョンを確認しない</s:String>
+    <s:String x:Key="Prompt for address on connect">接続時にアドレスの入力を促す</s:String>
 </ResourceDictionary>

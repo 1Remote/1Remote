@@ -336,3 +336,4 @@ ListViewMode_List;목록
 ListViewMode_Card;카드
 ListViewMode_Tree;트리
 Do not check for new version;새 버전 확인 안 함
+Prompt for address on connect;
