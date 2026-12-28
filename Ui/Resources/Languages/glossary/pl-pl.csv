@@ -330,7 +330,7 @@ Credentials Vault;Magazyn poświadczeń
 Select credentials within the same database;Wybierz poświadczenia w tej samej bazie danych
 Reset main window location;Resetuj lokalizację głównego okna
 New server;Nowy serwer
-Delete folder XXXX and move its contents to parent folder;Usuń folder XXXX i przenieś jego zawartość do folderu nadrzędnego
+Delete folder XXXX and move its contents to parent folder;Usunąć folder `{0}` i przenieść jego zawartość do folderu nadrzędnego?
 ListViewMode;Widok
 ListViewMode_List;Lista
 ListViewMode_Card;Karta
