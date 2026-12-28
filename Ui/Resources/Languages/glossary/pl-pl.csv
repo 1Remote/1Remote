@@ -111,7 +111,7 @@ confirm_to_delete;Czy na pewno usunąć?
 confirm_to_delete_selected;Czy napewno usunąć wszystkie zaznaczone pliki?
 import_server_dialog_title;Wybierz pliki do wysłania
 import_from_json;Importuj plik JSON
-import_from_mremoteng_csv;Importuj plik csv z  mRemoteNG
+import_from_mremoteng_csv;Importuj plik csv z mRemoteNG
 import_from_rdp_file;Importuj plik RDP
 import_from_sqlite_db;Importuj bazę PRemoteM
 import_done_0_items_added;Import zakończony pomyślnie, {0} wpis/ów dodane.
