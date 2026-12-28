@@ -50,7 +50,11 @@ namespace _1RM.View.Editor.Forms
         private void ArgOnPropertyChanged(object? sender, PropertyChangedEventArgs e)
         {
             if (e.PropertyName == nameof(AppArgument.Value))
+            {
+                // re-check macros on value edit so the matching connection fields show up at once
+                CheckMacroRequirement();
                 RaisePropertyChanged(nameof(Demo));
+            }
         }
 
         public Visibility SelectionsVisibility { get; set; } = Visibility.Collapsed;
