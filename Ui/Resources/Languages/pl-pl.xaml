@@ -111,9 +111,9 @@
     <s:String x:Key="confirm_to_delete">Czy na pewno usunąć?</s:String>
     <s:String x:Key="confirm_to_delete_selected">Czy napewno usunąć wszystkie zaznaczone pliki?</s:String>
     <s:String x:Key="import_server_dialog_title">Wybierz pliki do wysłania</s:String>
-    <s:String x:Key="import_from_json">Importuj JSON</s:String>
-    <s:String x:Key="import_from_mremoteng_csv">Importuj csv z  mRemoteNG</s:String>
-    <s:String x:Key="import_from_rdp_file">Importuj *.rdp</s:String>
+    <s:String x:Key="import_from_json">Importuj plik JSON</s:String>
+    <s:String x:Key="import_from_mremoteng_csv">Importuj plik csv z mRemoteNG</s:String>
+    <s:String x:Key="import_from_rdp_file">Importuj plik RDP</s:String>
     <s:String x:Key="import_from_sqlite_db">Importuj bazę PRemoteM</s:String>
     <s:String x:Key="import_done_0_items_added">Import zakończony pomyślnie, {0} wpis/ów dodane.</s:String>
     <s:String x:Key="import_failure_with_data_format_error">Błąd formatu pliku!</s:String>
@@ -191,7 +191,7 @@
     <s:String x:Key="How to select the specified monitors">Jak wybrać określone monitory</s:String>
     <s:String x:Key="mstsc.exe mode">Tryb mstsc.exe</s:String>
     <s:String x:Key="In this mode RDP will start the session in the way mstsc.exe xxxx.rdp in CMD, it can offer more custom parameters.">W tym trybie RDP zostanie uruchomiony za pomocą 'mstsc.exe xxxx.rdp' w wierszu poleceń, można użyć innych parametrów.</s:String>
-    <s:String x:Key="Note: This mode will be automatically enabled if there are 2+ monitors with different display scaling on your PC and you selected the full screen mode.">Notka: Ten tryb zostanie automatycznie włączony, jeżeli istnieją minimum dwa monitory z różnym trybem skalowania ekranu na Twoim komputerze i wybrałeś tryb pełnoekranowy.</s:String>
+    <s:String x:Key="Note: This mode will be automatically enabled if there are 2+ monitors with different display scaling on your PC and you selected the full screen mode.">Nota: Ten tryb zostanie automatycznie włączony, jeżeli istnieją minimum dwa monitory z różnym trybem skalowania ekranu na Twoim komputerze i wybrałeś tryb pełnoekranowy.</s:String>
     <s:String x:Key="Additional settings">Ustawienia zaawansowane</s:String>
     <s:String x:Key="Preview rdp file">Podgląd pliku RDP</s:String>
     <s:String x:Key="Check monitor number">Pokaż numery monitorów</s:String>
@@ -218,7 +218,7 @@
     <s:String x:Key="error_report_to_clipboard">Kopiuj do schowka</s:String>
     <s:String x:Key="error_report_please_help_us_improve">Pomoż rozwijać 1Remote poprzez zgłoszenie tego błędu.</s:String>
     <s:String x:Key="error_report_how_help_us_improve">Po prostu skopiuj ten błąd, i wybierz sposób wysłania.</s:String>
-    <s:String x:Key="error_report_send_by_email">Wyślij mailem</s:String>
+    <s:String x:Key="error_report_send_by_email">Wyślij e-mailem</s:String>
     <s:String x:Key="error_report_send_by_github">Wyślij przez GitHub'a</s:String>
     <s:String x:Key="logo_selector_open_file_dialog_title">Wybierz zdjęcie</s:String>
     <s:String x:Key="Default">Domyślne</s:String>
@@ -315,15 +315,15 @@
     <s:String x:Key="Remember the information above">Zapamiętaj powyższe informacje</s:String>
     <s:String x:Key="Quick Connect">Szybkie połączenie</s:String>
     <s:String x:Key="Allow Quick Connect to save entered address information">Zezwól szybkiemu połączeniu na zapisanie wprowadzonych informacji adresowych</s:String>
-    <s:String x:Key="Yes">Yes</s:String>
-    <s:String x:Key="No">No</s:String>
+    <s:String x:Key="Yes">Tak</s:String>
+    <s:String x:Key="No">Nie</s:String>
     <s:String x:Key="Click on the icon above to change it to your own image">Kliknij powyższą ikonę, aby zmienić ją na swój własny obraz</s:String>
     <s:String x:Key="Always open in new window">Zawsze otwieraj w nowym oknie</s:String>
     <s:String x:Key="Set focus to local desktop when the mouse is moved out of RDP desktop">Ustaw fokus na pulpicie lokalnym, gdy mysz zostanie przeniesiona poza pulpit RDP</s:String>
     <s:String x:Key="Close button behavior">Zamknij zachowanie guzików</s:String>
     <s:String x:Key="Minimize to system tray">Zminimalizuj tacę systemową</s:String>
-    <s:String x:Key="Credentials">Referencje</s:String>
-    <s:String x:Key="Credentials Vault">Wpłacenie poświadczeń</s:String>
+    <s:String x:Key="Credentials">Poświadczenia</s:String>
+    <s:String x:Key="Credentials Vault">Magazyn poświadczeń</s:String>
     <s:String x:Key="Select credentials within the same database">Wybierz poświadczenia w tej samej bazie danych</s:String>
     <s:String x:Key="Reset main window location">Resetuj lokalizację głównego okna</s:String>
     <s:String x:Key="New server">Nowy serwer</s:String>
@@ -332,5 +332,5 @@
     <s:String x:Key="ListViewMode_List">Lista</s:String>
     <s:String x:Key="ListViewMode_Card">Karta</s:String>
     <s:String x:Key="ListViewMode_Tree">Drzewo</s:String>
-    <s:String x:Key="Do not check for new version">Nie sprawdzaj dostępności nowej wersji</s:String>
+    <s:String x:Key="Do not check for new version">Nie sprawdzaj, czy jest nowa wersja</s:String>
 </ResourceDictionary>
