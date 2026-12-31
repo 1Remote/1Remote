@@ -64,7 +64,7 @@
                         </Grid.RowDefinitions>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto"></ColumnDefinition>
-                            <ColumnDefinition MinWidth="280" MaxWidth="300"></ColumnDefinition>
+                            <ColumnDefinition Width="Auto" MinWidth="280" MaxWidth="300"></ColumnDefinition>
                             <ColumnDefinition Width="Auto"></ColumnDefinition>
                         </Grid.ColumnDefinitions>
 
