@@ -47,7 +47,7 @@ namespace Tests.Service
                 => ResultSelects<Credential>.Success(new List<Credential>());
 
             public override ResultLong GetTableUpdateTimestamp(string tableName, bool closeInEnd = true)
-                => ResultLong.Success(DataVersion);
+                => ResultLong.Success(tableName == ListPinsRevision ? 0 : DataVersion);
 
             public override Result SetTableUpdateTimestamp(string tableName, long time = -1, bool closeInEnd = true)
             {
@@ -70,6 +70,7 @@ namespace Tests.Service
             public override Result AddServer(IEnumerable<ProtocolBase> protocolBases) => Unused();
             public override Result UpdateServer(ProtocolBase server, long dataVersion) => Unused();
             public override Result DeleteServer(IEnumerable<string> ids) => Unused();
+            public override Result SetServerPins(IEnumerable<string> ids, bool pinned) => Unused();
             public override Result AddCredential(ref Credential credential) => Unused();
             public override Result UpdateCredential(Credential credential, List<ProtocolBaseWithAddressPortUserPwd>? relatedProtocols = null) => Unused();
             public override Result DeleteCredential(IEnumerable<string> names, List<ProtocolBaseWithAddressPortUserPwd>? relatedProtocols = null) => Unused();

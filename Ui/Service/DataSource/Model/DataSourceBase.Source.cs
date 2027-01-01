@@ -32,6 +32,7 @@ namespace _1RM.Service.DataSource.Model
         [JsonIgnore]
         public List<Credential> CachedCredentials { get; protected set; } = new List<Credential>();
 
+        private long _lastPinRevision = -1;
         private EnumDatabaseStatus? _lastReadDataSourceStatus = null;
 
         // table -> data version seen together with the cached data; key absent = must read
@@ -76,7 +77,10 @@ namespace _1RM.Service.DataSource.Model
             else
             {
                 // any version change (up or down) means the data was replaced, e.g. by a sync tool
-                return ret.Result != seen;
+                if (ret.Result != seen) return true;
+                if (tableName != TableServer.TABLE_NAME) return false;
+                var pins = dataBase.GetTableUpdateTimestamp(IDatabase.ListPinsRevision);
+                return !pins.IsSuccess || pins.Result != System.Threading.Interlocked.Read(ref _lastPinRevision);
             }
             return true;
         }
@@ -127,9 +131,13 @@ namespace _1RM.Service.DataSource.Model
             }
 
             List<ProtocolBase> protocols;
+            long pinRevision;
             lock (this)
             {
                 var versionAtRead = GetDataBase().GetTableUpdateTimestamp(TableServer.TABLE_NAME); // ask BEFORE reading rows
+                // Capture the revision before loading, so a concurrent pin is picked up at the next refresh.
+                var pins = GetDataBase().GetTableUpdateTimestamp(IDatabase.ListPinsRevision);
+                if (!pins.IsSuccess) return CachedProtocols;
                 var result = Database_GetServers();
                 if (!result.IsSuccess)
                 {
@@ -141,6 +149,7 @@ namespace _1RM.Service.DataSource.Model
                 }
                 SetStatus(true);
                 protocols = result.Items;
+                pinRevision = pins.Result;
             }
 
             // Create view models OUTSIDE lock(this): dispatching under the lock deadlocks the UI thread.
@@ -171,6 +180,7 @@ namespace _1RM.Service.DataSource.Model
             lock (this)
             {
                 CachedProtocols = viewModels;
+                System.Threading.Interlocked.Exchange(ref _lastPinRevision, pinRevision);
             }
             return viewModels;
         }
@@ -356,6 +366,7 @@ namespace _1RM.Service.DataSource.Model
                     {
                         if (old.Server != protocolServer)
                         {
+                            protocolServer.IsPinnedInList = old.IsPinnedInList;
                             old.Server = protocolServer;
                         }
                     }
